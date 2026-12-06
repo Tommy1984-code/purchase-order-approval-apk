@@ -1,0 +1,121 @@
+String _asString(Object? value) {
+  if (value is String) return value;
+  return value == null ? '' : value.toString();
+}
+
+double _asDouble(Object? value) {
+  if (value is num) return value.toDouble();
+  return double.tryParse(value?.toString() ?? '') ?? 0;
+}
+
+int _asInt(Object? value) {
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '') ?? 0;
+}
+
+/// The signed-in identity returned by the backend.
+class SessionUser {
+  const SessionUser({required this.token, required this.identity});
+
+  final String token;
+  final String identity;
+
+  /// `EXAMPLE\jdoe` becomes `jdoe`.
+  String get displayName {
+    final slash = identity.indexOf(r'\');
+    final value = slash >= 0 ? identity.substring(slash + 1) : identity;
+    return value.isEmpty ? identity : value;
+  }
+
+  String get initials {
+    final parts = displayName
+        .split(RegExp(r'[._\s@]+'))
+        .where((part) => part.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return (parts.first.substring(0, 1) + parts[1].substring(0, 1))
+        .toUpperCase();
+  }
+}
+
+class OrderLine {
+  const OrderLine({
+    required this.itemNo,
+    required this.description,
+    required this.quantity,
+    required this.amountIncludingVat,
+  });
+
+  final String itemNo;
+  final String description;
+  final double quantity;
+  final double amountIncludingVat;
+
+  factory OrderLine.fromJson(Map<String, dynamic> json) => OrderLine(
+    itemNo: _asString(json['item_no']),
+    description: _asString(json['description']),
+    quantity: _asDouble(json['quantity']),
+    amountIncludingVat: _asDouble(json['amount_including_vat']),
+  );
+}
+
+class PurchaseOrder {
+  const PurchaseOrder({
+    required this.orderNo,
+    required this.vendor,
+    required this.postingDate,
+    required this.totalAmount,
+    required this.lineCount,
+    required this.items,
+  });
+
+  final String orderNo;
+  final String vendor;
+  final DateTime? postingDate;
+  final double totalAmount;
+  final int lineCount;
+  final List<OrderLine> items;
+
+  factory PurchaseOrder.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'];
+    return PurchaseOrder(
+      orderNo: _asString(json['order_no']),
+      vendor: _asString(json['vendor']),
+      postingDate: DateTime.tryParse(_asString(json['posting_date'])),
+      totalAmount: _asDouble(json['total_amount']),
+      lineCount: _asInt(json['line_count']),
+      items: rawItems is List
+          ? [
+              for (final item in rawItems)
+                if (item is Map)
+                  OrderLine.fromJson(Map<String, dynamic>.from(item)),
+            ]
+          : const [],
+    );
+  }
+}
+
+class ApprovalResult {
+  const ApprovalResult({
+    required this.orderNo,
+    required this.success,
+    required this.message,
+  });
+
+  final String orderNo;
+  final bool success;
+  final String message;
+
+  factory ApprovalResult.fromJson(Map<String, dynamic> json) {
+    final result = json['result'];
+    final map = result is Map
+        ? Map<String, dynamic>.from(result)
+        : const <String, dynamic>{};
+    return ApprovalResult(
+      orderNo: _asString(json['order_no']),
+      success: map['success'] == true,
+      message: _asString(map['message']),
+    );
+  }
+}

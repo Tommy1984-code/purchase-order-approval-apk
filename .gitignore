@@ -1,0 +1,103 @@
+# ---------------------------------------------------------------------------
+# Secrets — never commit environment files, keys, or signing material
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+key.properties
+android/key.properties
+android/local.properties
+
+# ---------------------------------------------------------------------------
+# Miscellaneous
+# ---------------------------------------------------------------------------
+*.class
+*.log
+*.pyc
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+.cache/
+.tmp/
+tmp/
+
+# ---------------------------------------------------------------------------
+# IntelliJ / Android Studio
+# ---------------------------------------------------------------------------
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# ---------------------------------------------------------------------------
+# Flutter / Dart / Pub
+# ---------------------------------------------------------------------------
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+/packages/*/build/
+/packages/*/coverage/
+pubspec_overrides.yaml
+
+# ---------------------------------------------------------------------------
+# Android build artifacts
+# ---------------------------------------------------------------------------
+/android/app/debug
+/android/app/profile
+/android/app/release
+/android/.gradle/
+/android/captures/
+/android/.cxx/
+/android/app/.cxx/
+GeneratedPluginRegistrant.java
+
+# ---------------------------------------------------------------------------
+# Symbolication and obfuscation outputs
+# ---------------------------------------------------------------------------
+app.*.symbols
+app.*.map.json
+app.*.json
+
+# ---------------------------------------------------------------------------
+# Build outputs that are rebuilt from source
+# ---------------------------------------------------------------------------
+*.apk
+*.aab
+*.ipa
+
+# ---------------------------------------------------------------------------
+# Test and coverage output
+# ---------------------------------------------------------------------------
+coverage/
+lcov.info
+*.lcov
+test/.test_coverage.dart
+junit*.xml
+report.xml
