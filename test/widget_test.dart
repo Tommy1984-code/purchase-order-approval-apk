@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'package:abg_purchase_approval/core/api/models.dart';
 import 'package:abg_purchase_approval/core/auth/auth_controller.dart';
 import 'package:abg_purchase_approval/core/auth/token_store.dart';
+import 'package:abg_purchase_approval/core/orders_refresh.dart';
 import 'package:abg_purchase_approval/core/theme/app_theme.dart';
 import 'package:abg_purchase_approval/screens/home_shell.dart';
 import 'package:abg_purchase_approval/screens/login_screen.dart';
+import 'package:abg_purchase_approval/screens/order_detail_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -42,12 +44,16 @@ const _ordersPayload = {
             'item_no': '10000',
             'description': 'Paper',
             'quantity': 10,
+            'unit_of_measure': 'PCS',
+            'location_code': '10-A-RM-W',
             'amount_including_vat': 500.0,
           },
           {
             'item_no': '20000',
             'description': 'Ink',
             'quantity': 5,
+            'unit_of_measure': 'BOX',
+            'location_code': '20-B-SH-1',
             'amount_including_vat': 750.5,
           },
         ],
@@ -63,10 +69,55 @@ const _ordersPayload = {
             'item_no': '30000',
             'description': 'Stapler',
             'quantity': 4,
+            'unit_of_measure': '',
+            'location_code': '',
             'amount_including_vat': 320.0,
           },
         ],
       },
+    ],
+  },
+};
+
+const _detailPayload = {
+  'success': true,
+  'message': 'Purchase Order retrieved successfully',
+  'data': {
+    'order_no': 'PO-1001',
+    'vendor': 'Acme Supplies',
+    'posting_date': '2026-12-01',
+    'total_amount': 1250.5,
+    'line_count': 2,
+    'items': [
+      {
+        'item_no': '10000',
+        'description': 'Paper',
+        'quantity': 10,
+        'unit_of_measure': 'PCS',
+        'location_code': '10-A-RM-W',
+        'amount_including_vat': 500.0,
+      },
+      {
+        'item_no': '20000',
+        'description': 'Ink',
+        'quantity': 5,
+        'unit_of_measure': 'BOX',
+        'location_code': '20-B-SH-1',
+        'amount_including_vat': 750.5,
+      },
+    ],
+  },
+};
+
+const _historyPayload = {
+  'success': true,
+  'message': 'Approval history retrieved',
+  'data': {
+    'order_no': 'PO-1001',
+    'sender_id': r'EXAMPLE\jdoe',
+    'approval_history': [
+      {'sequence_no': 1, 'approver_id': 'supervisor', 'status': 'Approved'},
+      {'sequence_no': 2, 'approver_id': 'procurement manager', 'status': 'Open'},
     ],
   },
 };
@@ -137,5 +188,123 @@ void main() {
     expect(find.text('Pending orders'), findsOneWidget);
     expect(find.text('PO-1001'), findsWidgets);
     expect(find.text('Acme Supplies'), findsWidgets);
+  });
+
+  test('order line parses unit of measure and location', () {
+    final line = OrderLine.fromJson({
+      'item_no': '200004',
+      'description': 'Preform Blue 1.0 ltr',
+      'quantity': 50,
+      'unit_of_measure': 'PCS',
+      'location_code': '10-A-RM-W',
+      'amount_including_vat': 171.35,
+    });
+
+    expect(line.itemNo, '200004');
+    expect(line.quantity, 50);
+    expect(line.unitOfMeasure, 'PCS');
+    expect(line.locationCode, '10-A-RM-W');
+  });
+
+  test('order line tolerates missing unit and location', () {
+    final line = OrderLine.fromJson({
+      'item_no': '10000',
+      'description': 'Paper',
+      'quantity': 2,
+      'amount_including_vat': 20.0,
+    });
+
+    expect(line.unitOfMeasure, '');
+    expect(line.locationCode, '');
+  });
+
+  test('approval history parses a dynamic workflow', () {
+    final history = ApprovalHistory.fromJson({
+      'order_no': '19PO-000373',
+      'sender_id': r'ABG\sender user',
+      'approval_history': [
+        {'sequence_no': 1, 'approver_id': 'supervisor', 'status': 'Approved'},
+        {
+          'sequence_no': 2,
+          'approver_id': 'procurment manager',
+          'status': 'Open',
+        },
+        {'sequence_no': 3, 'approver_id': 'finance', 'status': 'Open'},
+      ],
+    });
+
+    expect(history.senderName, 'sender user');
+    expect(history.steps, hasLength(3));
+    expect(history.steps.last.sequenceNo, 3);
+    expect(history.steps.last.approverId, 'finance');
+  });
+
+  test('approval history tolerates a missing workflow', () {
+    final history = ApprovalHistory.fromJson({'order_no': 'PO-1'});
+
+    expect(history.steps, isEmpty);
+    expect(history.senderName, '');
+  });
+
+  testWidgets('order detail shows the approval workflow in the top card', (
+    tester,
+  ) async {
+    final store = _MemoryTokenStore();
+    await store.write(
+      const SessionUser(token: 'token', identity: r'EXAMPLE\jdoe'),
+    );
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/api/v1/approvals/PO-1001/history') {
+        return http.Response(
+          jsonEncode(_historyPayload),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      if (path == '/api/v1/approvals/PO-1001') {
+        return http.Response(
+          jsonEncode(_detailPayload),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response(
+        jsonEncode({
+          'success': false,
+          'message': 'Not found',
+          'error_code': 'ORDER_NOT_FOUND',
+        }),
+        404,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    final auth = AuthController(
+      baseUrl: 'http://test',
+      store: store,
+      httpClient: client,
+    );
+    await auth.restore();
+
+    await tester.pumpWidget(
+      ShadApp(
+        theme: AbgTheme.light(),
+        home: OrderDetailScreen(
+          auth: auth,
+          orderNo: 'PO-1001',
+          refresh: OrdersRefresh(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Approval workflow'), findsOneWidget);
+    expect(find.text('Requested by: jdoe'), findsOneWidget);
+    expect(find.text('supervisor'), findsOneWidget);
+    expect(find.text('procurement manager'), findsOneWidget);
+    expect(find.text('Approved'), findsOneWidget);
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('10 PCS'), findsOneWidget);
+    expect(find.text('Location: 10-A-RM-W'), findsOneWidget);
   });
 }

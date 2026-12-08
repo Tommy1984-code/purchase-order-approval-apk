@@ -5,7 +5,7 @@
 ///
 ///   flutter build apk --dart-define=API_BASE_URL=http://10.0.0.5:8010
 abstract final class AppConfig {
-  static const String appName = 'ABG Purchase Approval';
+  static const String appName = 'ABIG Purchase Approval';
 
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',

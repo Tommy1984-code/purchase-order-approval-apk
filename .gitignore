@@ -101,3 +101,13 @@ lcov.info
 test/.test_coverage.dart
 junit*.xml
 report.xml
+
+dart_defines.json
+
+# ---------------------------------------------------------------------------
+# Documentation stays local - never published
+# ---------------------------------------------------------------------------
+/README.md
+/PLAN.md
+/docs/
+/security/

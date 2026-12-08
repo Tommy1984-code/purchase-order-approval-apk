@@ -3,6 +3,7 @@ import 'package:kite_ui/kite_ui.dart';
 
 import '../core/api/models.dart';
 import '../core/auth/auth_controller.dart';
+import '../core/orders_refresh.dart';
 import 'dashboard_screen.dart';
 import 'orders_screen.dart';
 
@@ -23,11 +24,21 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
+  /// Shared between the dashboard and the orders list so both reload together
+  /// after an order is approved or rejected.
+  final OrdersRefresh _ordersRefresh = OrdersRefresh();
+
   String get _title => _index == 0 ? 'Dashboard' : 'Pending Orders';
 
   void _select(int index) => setState(() => _index = index);
 
   Future<void> _signOut() => widget.auth.signOut();
+
+  @override
+  void dispose() {
+    _ordersRefresh.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,8 +50,8 @@ class _HomeShellState extends State<HomeShell> {
     final content = IndexedStack(
       index: _index,
       children: [
-        DashboardScreen(auth: widget.auth),
-        OrdersScreen(auth: widget.auth),
+        DashboardScreen(auth: widget.auth, refresh: _ordersRefresh),
+        OrdersScreen(auth: widget.auth, refresh: _ordersRefresh),
       ],
     );
 
@@ -128,7 +139,7 @@ class _TopBar extends StatelessWidget {
           if (mobile) ...[
             Icon(Icons.change_history, size: 20, color: colors.primary),
             const SizedBox(width: KiteSpace.sm),
-            Text('ABG', style: text.h4),
+            Text('ABIG', style: text.h4),
             const SizedBox(width: KiteSpace.md),
           ],
           Expanded(
@@ -216,7 +227,7 @@ class _Sidebar extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('ABG', style: text.h4),
+                      Text('ABIG', style: text.h4),
                       Text(
                         'Purchase Approval',
                         style: text.muted.copyWith(fontSize: 11),

@@ -5,6 +5,7 @@ import '../core/api/api_exception.dart';
 import '../core/api/models.dart';
 import '../core/auth/auth_controller.dart';
 import '../core/format.dart';
+import '../core/orders_refresh.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/states.dart';
 
@@ -13,10 +14,12 @@ class OrderDetailScreen extends StatefulWidget {
     super.key,
     required this.auth,
     required this.orderNo,
+    required this.refresh,
   });
 
   final AuthController auth;
   final String orderNo;
+  final OrdersRefresh refresh;
 
   @override
   State<OrderDetailScreen> createState() => _OrderDetailScreenState();
@@ -24,16 +27,21 @@ class OrderDetailScreen extends StatefulWidget {
 
 class _OrderDetailScreenState extends State<OrderDetailScreen> {
   late Future<PurchaseOrder> _order;
+  late Future<ApprovalHistory> _history;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
     _order = widget.auth.api.order(widget.orderNo);
+    _history = widget.auth.api.orderHistory(widget.orderNo);
   }
 
   void _reload() {
-    setState(() => _order = widget.auth.api.order(widget.orderNo));
+    setState(() {
+      _order = widget.auth.api.order(widget.orderNo);
+      _history = widget.auth.api.orderHistory(widget.orderNo);
+    });
   }
 
   Future<void> _approve() async {
@@ -73,6 +81,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         title: result.message.isEmpty ? 'Done' : result.message,
         tone: KiteTone.success,
       );
+      // Refresh the dashboard and the orders list together so the handled
+      // order disappears from both straight away.
+      widget.refresh.notifyChanged();
       Navigator.of(context).pop(true);
     } on ApiException catch (error) {
       if (!mounted) return;
@@ -184,6 +195,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         ),
                       ],
                     ),
+                    _ApprovalWorkflow(history: _history),
                   ],
                 ),
               ),
@@ -307,11 +319,149 @@ class _Meta extends StatelessWidget {
   }
 }
 
+/// The approval workflow of one order, shown inside the header card.
+///
+/// The number of steps is decided by NAV, so the list is rendered from the
+/// response without any fixed limit.
+class _ApprovalWorkflow extends StatelessWidget {
+  const _ApprovalWorkflow({required this.history});
+
+  final Future<ApprovalHistory> history;
+
+  static KiteTone _toneFor(String status) {
+    return switch (status.toLowerCase()) {
+      'approved' => KiteTone.success,
+      'open' || 'pending' => KiteTone.warning,
+      'rejected' => KiteTone.danger,
+      _ => KiteTone.neutral,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KiteColors.of(context);
+    final text = KiteText.of(context);
+    return FutureBuilder<ApprovalHistory>(
+      future: history,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
+          return Padding(
+            padding: const EdgeInsets.only(top: KiteSpace.lg),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: colors.mutedForeground,
+                  ),
+                ),
+                const SizedBox(width: KiteSpace.sm),
+                Text(
+                  'Loading approval workflow…',
+                  style: text.muted.copyWith(fontSize: 12),
+                ),
+              ],
+            ),
+          );
+        }
+        if (snapshot.hasError) {
+          return Padding(
+            padding: const EdgeInsets.only(top: KiteSpace.lg),
+            child: Text(
+              'Approval workflow unavailable',
+              style: text.muted.copyWith(fontSize: 12),
+            ),
+          );
+        }
+        final data = snapshot.data;
+        if (data == null || data.steps.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(top: KiteSpace.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.only(top: KiteSpace.lg),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: colors.border)),
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      'Approval workflow',
+                      style: text.small.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(width: KiteSpace.md),
+                    Expanded(
+                      child: Text(
+                        data.senderName.isEmpty
+                            ? ''
+                            : 'Requested by: ${data.senderName}',
+                        textAlign: TextAlign.end,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.muted.copyWith(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: KiteSpace.md),
+              for (final step in data.steps)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: KiteSpace.sm),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 22,
+                        child: Text(
+                          '${step.sequenceNo}',
+                          style: text.muted.copyWith(
+                            fontSize: 12,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          step.approverId.isEmpty ? '—' : step.approverId,
+                          style: text.small,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: KiteSpace.sm),
+                      KiteBadge(
+                        step.status.isEmpty ? 'Unknown' : step.status,
+                        tone: _toneFor(step.status),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _ItemBlock extends StatelessWidget {
   const _ItemBlock({required this.item, required this.showDivider});
 
   final OrderLine item;
   final bool showDivider;
+
+  String get _quantityLabel {
+    final value = formatQuantity(item.quantity);
+    return item.unitOfMeasure.isEmpty
+        ? value
+        : '$value ${item.unitOfMeasure}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -332,9 +482,29 @@ class _ItemBlock extends StatelessWidget {
             style: text.muted.copyWith(fontSize: 12),
           ),
           const SizedBox(height: 2),
-          Text(
-            item.description.isEmpty ? 'No description' : item.description,
-            style: text.small.copyWith(fontWeight: FontWeight.w600),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  item.description.isEmpty ? 'No description' : item.description,
+                  style: text.small.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+              if (item.locationCode.isNotEmpty) ...[
+                const SizedBox(width: KiteSpace.md),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 180),
+                  child: Text(
+                    'Location: ${item.locationCode}',
+                    style: text.muted.copyWith(fontSize: 12),
+                    textAlign: TextAlign.end,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: KiteSpace.md),
           Row(
@@ -343,7 +513,7 @@ class _ItemBlock extends StatelessWidget {
               Expanded(
                 child: _Meta(
                   label: 'Qty',
-                  value: formatQuantity(item.quantity),
+                  value: _quantityLabel,
                 ),
               ),
               const SizedBox(width: KiteSpace.lg),

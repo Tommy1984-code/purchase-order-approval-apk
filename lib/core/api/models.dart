@@ -44,18 +44,24 @@ class OrderLine {
     required this.itemNo,
     required this.description,
     required this.quantity,
+    required this.unitOfMeasure,
+    required this.locationCode,
     required this.amountIncludingVat,
   });
 
   final String itemNo;
   final String description;
   final double quantity;
+  final String unitOfMeasure;
+  final String locationCode;
   final double amountIncludingVat;
 
   factory OrderLine.fromJson(Map<String, dynamic> json) => OrderLine(
     itemNo: _asString(json['item_no']),
     description: _asString(json['description']),
     quantity: _asDouble(json['quantity']),
+    unitOfMeasure: _asString(json['unit_of_measure']).trim(),
+    locationCode: _asString(json['location_code']).trim(),
     amountIncludingVat: _asDouble(json['amount_including_vat']),
   );
 }
@@ -102,7 +108,6 @@ class ApprovalResult {
     required this.success,
     required this.message,
   });
-
   final String orderNo;
   final bool success;
   final String message;
@@ -116,6 +121,63 @@ class ApprovalResult {
       orderNo: _asString(json['order_no']),
       success: map['success'] == true,
       message: _asString(map['message']),
+    );
+  }
+}
+
+/// One step in an order's approval workflow.
+class ApprovalStep {
+  const ApprovalStep({
+    required this.sequenceNo,
+    required this.approverId,
+    required this.status,
+  });
+
+  final int sequenceNo;
+  final String approverId;
+  final String status;
+
+  factory ApprovalStep.fromJson(Map<String, dynamic> json) => ApprovalStep(
+    sequenceNo: _asInt(json['sequence_no']),
+    approverId: _asString(json['approver_id']).trim(),
+    status: _asString(json['status']).trim(),
+  );
+}
+
+/// The approval workflow of one order, as reported by NAV.
+///
+/// The list grows or shrinks with the workflow, so callers must not assume a
+/// fixed number of steps.
+class ApprovalHistory {
+  const ApprovalHistory({
+    required this.orderNo,
+    required this.senderId,
+    required this.steps,
+  });
+
+  final String orderNo;
+  final String senderId;
+  final List<ApprovalStep> steps;
+
+  /// `ABG\sender user` becomes `sender user`.
+  String get senderName {
+    final slash = senderId.indexOf(r'\');
+    final value = slash >= 0 ? senderId.substring(slash + 1) : senderId;
+    return value.isEmpty ? senderId : value;
+  }
+
+  factory ApprovalHistory.fromJson(Map<String, dynamic> json) {
+    final raw = json['approval_history'];
+    return ApprovalHistory(
+      orderNo: _asString(json['order_no']),
+      senderId: _asString(json['sender_id']).trim(),
+      steps: raw is List
+          ? [
+              for (final step in raw)
+                if (step is Map)
+                  ApprovalStep.fromJson(Map<String, dynamic>.from(step)),
+            ]
+          : const [],
     );
   }
 }

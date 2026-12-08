@@ -4,14 +4,20 @@ import 'package:kite_ui/kite_ui.dart';
 import '../core/api/api_exception.dart';
 import '../core/api/models.dart';
 import '../core/auth/auth_controller.dart';
+import '../core/orders_refresh.dart';
 import '../widgets/order_card.dart';
 import '../widgets/states.dart';
 import 'order_detail_screen.dart';
 
 class OrdersScreen extends StatefulWidget {
-  const OrdersScreen({super.key, required this.auth});
+  const OrdersScreen({
+    super.key,
+    required this.auth,
+    required this.refresh,
+  });
 
   final AuthController auth;
+  final OrdersRefresh refresh;
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
@@ -24,9 +30,17 @@ class _OrdersScreenState extends State<OrdersScreen> {
   void initState() {
     super.initState();
     _orders = widget.auth.api.pendingOrders();
+    widget.refresh.addListener(_reload);
+  }
+
+  @override
+  void dispose() {
+    widget.refresh.removeListener(_reload);
+    super.dispose();
   }
 
   void _reload() {
+    if (!mounted) return;
     setState(() => _orders = widget.auth.api.pendingOrders());
   }
 
@@ -40,15 +54,16 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
-  Future<void> _open(String orderNo) async {
-    final changed = await Navigator.of(context).push<bool>(
+  void _open(String orderNo) {
+    Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) =>
-            OrderDetailScreen(auth: widget.auth, orderNo: orderNo),
+        builder: (_) => OrderDetailScreen(
+          auth: widget.auth,
+          orderNo: orderNo,
+          refresh: widget.refresh,
+        ),
       ),
     );
-    if (!mounted) return;
-    if (changed == true) _reload();
   }
 
   String _errorText(Object? error) => error is ApiException

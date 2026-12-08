@@ -5,14 +5,20 @@ import '../core/api/api_exception.dart';
 import '../core/api/models.dart';
 import '../core/auth/auth_controller.dart';
 import '../core/format.dart';
+import '../core/orders_refresh.dart';
 import '../widgets/order_card.dart';
 import '../widgets/states.dart';
 import 'order_detail_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key, required this.auth});
+  const DashboardScreen({
+    super.key,
+    required this.auth,
+    required this.refresh,
+  });
 
   final AuthController auth;
+  final OrdersRefresh refresh;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -25,21 +31,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _orders = widget.auth.api.pendingOrders();
+    widget.refresh.addListener(_reload);
+  }
+
+  @override
+  void dispose() {
+    widget.refresh.removeListener(_reload);
+    super.dispose();
   }
 
   void _reload() {
+    if (!mounted) return;
     setState(() => _orders = widget.auth.api.pendingOrders());
   }
 
-  Future<void> _open(String orderNo) async {
-    final changed = await Navigator.of(context).push<bool>(
+  void _open(String orderNo) {
+    Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) =>
-            OrderDetailScreen(auth: widget.auth, orderNo: orderNo),
+        builder: (_) => OrderDetailScreen(
+          auth: widget.auth,
+          orderNo: orderNo,
+          refresh: widget.refresh,
+        ),
       ),
     );
-    if (!mounted) return;
-    if (changed == true) _reload();
   }
 
   String _errorText(Object? error) => error is ApiException

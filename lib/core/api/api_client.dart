@@ -86,6 +86,14 @@ class ApiClient {
     return PurchaseOrder.fromJson(data);
   }
 
+  Future<ApprovalHistory> orderHistory(String orderNo) async {
+    final data = await _request(
+      'GET',
+      '/approvals/${Uri.encodeComponent(orderNo)}/history',
+    );
+    return ApprovalHistory.fromJson(data);
+  }
+
   Future<ApprovalResult> approve(String orderNo) async {
     final data = await _request(
       'POST',
