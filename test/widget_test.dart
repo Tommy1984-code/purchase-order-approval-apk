@@ -46,6 +46,7 @@ const _ordersPayload = {
             'quantity': 10,
             'unit_of_measure': 'PCS',
             'location_code': '10-A-RM-W',
+            'current_inventory': 18,
             'amount_including_vat': 500.0,
           },
           {
@@ -54,6 +55,7 @@ const _ordersPayload = {
             'quantity': 5,
             'unit_of_measure': 'BOX',
             'location_code': '20-B-SH-1',
+            'current_inventory': 3,
             'amount_including_vat': 750.5,
           },
         ],
@@ -71,6 +73,7 @@ const _ordersPayload = {
             'quantity': 4,
             'unit_of_measure': '',
             'location_code': '',
+            'current_inventory': 0,
             'amount_including_vat': 320.0,
           },
         ],
@@ -95,6 +98,7 @@ const _detailPayload = {
         'quantity': 10,
         'unit_of_measure': 'PCS',
         'location_code': '10-A-RM-W',
+        'current_inventory': 18,
         'amount_including_vat': 500.0,
       },
       {
@@ -103,6 +107,7 @@ const _detailPayload = {
         'quantity': 5,
         'unit_of_measure': 'BOX',
         'location_code': '20-B-SH-1',
+        'current_inventory': 3,
         'amount_including_vat': 750.5,
       },
     ],
@@ -197,6 +202,7 @@ void main() {
       'quantity': 50,
       'unit_of_measure': 'PCS',
       'location_code': '10-A-RM-W',
+      'current_inventory': 12,
       'amount_including_vat': 171.35,
     });
 
@@ -204,6 +210,7 @@ void main() {
     expect(line.quantity, 50);
     expect(line.unitOfMeasure, 'PCS');
     expect(line.locationCode, '10-A-RM-W');
+    expect(line.currentInventory, 12);
   });
 
   test('order line tolerates missing unit and location', () {
@@ -216,6 +223,7 @@ void main() {
 
     expect(line.unitOfMeasure, '');
     expect(line.locationCode, '');
+    expect(line.currentInventory, 0);
   });
 
   test('approval history parses a dynamic workflow', () {
@@ -305,6 +313,11 @@ void main() {
     expect(find.text('Approved'), findsOneWidget);
     expect(find.text('Open'), findsOneWidget);
     expect(find.text('10 PCS'), findsOneWidget);
-    expect(find.text('Location: 10-A-RM-W'), findsOneWidget);
+    expect(find.text('In stock'), findsNWidgets(2));
+    expect(find.text('Location'), findsNWidgets(2));
+    expect(find.text('10-A-RM-W'), findsOneWidget);
+    expect(find.text('20-B-SH-1'), findsOneWidget);
+    expect(find.text('18'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
   });
 }

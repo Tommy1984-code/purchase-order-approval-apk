@@ -46,6 +46,7 @@ class OrderLine {
     required this.quantity,
     required this.unitOfMeasure,
     required this.locationCode,
+    required this.currentInventory,
     required this.amountIncludingVat,
   });
 
@@ -54,6 +55,7 @@ class OrderLine {
   final double quantity;
   final String unitOfMeasure;
   final String locationCode;
+  final double currentInventory;
   final double amountIncludingVat;
 
   factory OrderLine.fromJson(Map<String, dynamic> json) => OrderLine(
@@ -62,6 +64,7 @@ class OrderLine {
     quantity: _asDouble(json['quantity']),
     unitOfMeasure: _asString(json['unit_of_measure']).trim(),
     locationCode: _asString(json['location_code']).trim(),
+    currentInventory: _asDouble(json['current_inventory']),
     amountIncludingVat: _asDouble(json['amount_including_vat']),
   );
 }

@@ -466,7 +466,6 @@ class _ItemBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KiteColors.of(context);
-    final text = KiteText.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: KiteSpace.lg),
       decoration: showDivider
@@ -477,30 +476,25 @@ class _ItemBlock extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Item',
-            style: text.muted.copyWith(fontSize: 12),
-          ),
-          const SizedBox(height: 2),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
-                  item.description.isEmpty ? 'No description' : item.description,
-                  style: text.small.copyWith(fontWeight: FontWeight.w600),
+                flex: 2,
+                child: _Meta(
+                  label: 'Item',
+                  value: item.description.isEmpty
+                      ? 'No description'
+                      : item.description,
                 ),
               ),
               if (item.locationCode.isNotEmpty) ...[
-                const SizedBox(width: KiteSpace.md),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 180),
-                  child: Text(
-                    'Location: ${item.locationCode}',
-                    style: text.muted.copyWith(fontSize: 12),
-                    textAlign: TextAlign.end,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                const SizedBox(width: KiteSpace.lg),
+                Expanded(
+                  child: _Meta(
+                    label: 'Location',
+                    value: item.locationCode,
+                    crossAxisAlignment: CrossAxisAlignment.end,
                   ),
                 ),
               ],
@@ -514,6 +508,13 @@ class _ItemBlock extends StatelessWidget {
                 child: _Meta(
                   label: 'Qty',
                   value: _quantityLabel,
+                ),
+              ),
+              const SizedBox(width: KiteSpace.lg),
+              Expanded(
+                child: _Meta(
+                  label: 'In stock',
+                  value: formatQuantity(item.currentInventory),
                 ),
               ),
               const SizedBox(width: KiteSpace.lg),
