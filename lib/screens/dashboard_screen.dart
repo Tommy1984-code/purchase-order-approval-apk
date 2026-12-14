@@ -11,11 +11,7 @@ import '../widgets/states.dart';
 import 'order_detail_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({
-    super.key,
-    required this.auth,
-    required this.refresh,
-  });
+  const DashboardScreen({super.key, required this.auth, required this.refresh});
 
   final AuthController auth;
   final OrdersRefresh refresh;
@@ -31,18 +27,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _orders = widget.auth.api.pendingOrders();
-    widget.refresh.addListener(_reload);
+    widget.refresh.addListener(_onSharedRefresh);
   }
 
   @override
   void dispose() {
-    widget.refresh.removeListener(_reload);
+    widget.refresh.removeListener(_onSharedRefresh);
     super.dispose();
   }
 
-  void _reload() {
-    if (!mounted) return;
-    setState(() => _orders = widget.auth.api.pendingOrders());
+  void _onSharedRefresh() {
+    if (!mounted || widget.refresh.isSource(this)) return;
+    setState(() {
+      _orders = widget.auth.api.pendingOrders();
+    });
+  }
+
+  /// Reloads the dashboard and asks the orders list to reload as well, so one
+  /// refresh action updates both tabs with a single request each.
+  Future<void> _refresh() async {
+    final future = widget.auth.api.pendingOrders();
+    setState(() {
+      _orders = future;
+    });
+    widget.refresh.notifyChanged(source: this);
+    try {
+      await future;
+    } catch (_) {
+      // The FutureBuilder renders the failure.
+    }
   }
 
   void _open(String orderNo) {
@@ -57,77 +70,126 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  String _errorText(Object? error) => error is ApiException
-      ? error.message
-      : 'Unable to load pending orders.';
+  String _errorText(Object? error) =>
+      error is ApiException ? error.message : 'Unable to load pending orders.';
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<PurchaseOrder>>(
-      future: _orders,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting &&
-            !snapshot.hasData) {
-          return const LoadingView(label: 'Loading pending orders…');
-        }
-        if (snapshot.hasError) {
-          return ErrorView(
-            message: _errorText(snapshot.error),
-            onRetry: _reload,
-          );
-        }
-        final orders = snapshot.data ?? const <PurchaseOrder>[];
-        if (orders.isEmpty) {
-          return const EmptyView(
-            title: 'No pending orders',
-            message:
-                'There are no Purchase Orders waiting for your approval.',
-            icon: Icons.task_alt,
-          );
-        }
-        return _content(context, orders);
+    final colors = KiteColors.of(context);
+    final text = KiteText.of(context);
+    final mobile = KiteBreak.isMobile(context);
+    final horizontal = mobile ? KiteSpace.lg : KiteSpace.xl;
+
+    return Column(
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            horizontal,
+            horizontal,
+            horizontal,
+            KiteSpace.lg,
+          ),
+          child: Row(
+            children: [
+              Expanded(child: Text('Overview', style: text.h3)),
+              IconButton(
+                tooltip: 'Refresh',
+                onPressed: _refresh,
+                color: colors.mutedForeground,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _refresh,
+            child: FutureBuilder<List<PurchaseOrder>>(
+              future: _orders,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    !snapshot.hasData) {
+                  return _scrollable(
+                    const LoadingView(label: 'Loading pending orders…'),
+                  );
+                }
+                if (snapshot.hasError) {
+                  return _scrollable(
+                    ErrorView(
+                      message: _errorText(snapshot.error),
+                      onRetry: _refresh,
+                    ),
+                  );
+                }
+                final orders = snapshot.data ?? const <PurchaseOrder>[];
+                if (orders.isEmpty) {
+                  return _scrollable(
+                    const EmptyView(
+                      title: 'No pending orders',
+                      message:
+                          'There are no Purchase Orders waiting for your '
+                          'approval.',
+                      icon: Icons.task_alt,
+                    ),
+                  );
+                }
+                return _scrollable(
+                  _content(context, orders, horizontal, mobile),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Makes every dashboard state scrollable, which is what lets the
+  /// pull-to-refresh gesture work on the loading, empty and error views too.
+  Widget _scrollable(Widget child) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: child,
+          ),
+        );
       },
     );
   }
 
-  Widget _content(BuildContext context, List<PurchaseOrder> orders) {
-    final colors = KiteColors.of(context);
+  Widget _content(
+    BuildContext context,
+    List<PurchaseOrder> orders,
+    double horizontal,
+    bool mobile,
+  ) {
     final text = KiteText.of(context);
-    final mobile = KiteBreak.isMobile(context);
 
-    final total = orders.fold<double>(0, (sum, order) => sum + order.totalAmount);
+    final total = orders.fold<double>(
+      0,
+      (sum, order) => sum + order.totalAmount,
+    );
     final lines = orders.fold<int>(0, (sum, order) => sum + order.lineCount);
     final largest = orders.reduce(
       (a, b) => a.totalAmount >= b.totalAmount ? a : b,
     );
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(mobile ? KiteSpace.lg : KiteSpace.xl),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        horizontal,
+        0,
+        horizontal,
+        mobile ? KiteSpace.lg : KiteSpace.xl,
+      ),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1180),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Overview', style: text.h3),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Refresh',
-                    onPressed: _reload,
-                    color: colors.mutedForeground,
-                    icon: const Icon(Icons.refresh),
-                  ),
-                ],
-              ),
-              const SizedBox(height: KiteSpace.xl),
               KiteStatGrid(
                 children: [
                   KiteStat(
@@ -158,9 +220,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 child: Column(
                   children: [
-                    for (var i = 0;
-                        i < orders.length && i < 6;
-                        i++) ...[
+                    for (var i = 0; i < orders.length && i < 6; i++) ...[
                       if (i > 0) const SizedBox(height: KiteSpace.sm),
                       OrderCard(
                         order: orders[i],

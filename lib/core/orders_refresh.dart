@@ -1,10 +1,24 @@
 import 'package:flutter/foundation.dart';
 
-/// Signals that the pending-orders list changed because an order was approved
-/// or rejected.
+/// Coordinates reloads of the pending-orders screens.
 ///
 /// Both the dashboard and the orders list listen to this, so they reload at the
-/// same time and the handled order disappears from both immediately.
+/// same time when an order is approved or rejected, or when either screen is
+/// refreshed by the user.
 class OrdersRefresh extends ChangeNotifier {
-  void notifyChanged() => notifyListeners();
+  Object? _source;
+
+  /// Notify every listener. Pass [source] when the caller has already reloaded
+  /// itself, so it can skip the duplicate request.
+  void notifyChanged({Object? source}) {
+    _source = source;
+    try {
+      notifyListeners();
+    } finally {
+      _source = null;
+    }
+  }
+
+  /// True while a notification is being delivered for [candidate].
+  bool isSource(Object candidate) => identical(_source, candidate);
 }

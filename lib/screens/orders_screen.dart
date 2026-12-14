@@ -30,23 +30,30 @@ class _OrdersScreenState extends State<OrdersScreen> {
   void initState() {
     super.initState();
     _orders = widget.auth.api.pendingOrders();
-    widget.refresh.addListener(_reload);
+    widget.refresh.addListener(_onSharedRefresh);
   }
 
   @override
   void dispose() {
-    widget.refresh.removeListener(_reload);
+    widget.refresh.removeListener(_onSharedRefresh);
     super.dispose();
   }
 
-  void _reload() {
-    if (!mounted) return;
-    setState(() => _orders = widget.auth.api.pendingOrders());
+  void _onSharedRefresh() {
+    if (!mounted || widget.refresh.isSource(this)) return;
+    setState(() {
+      _orders = widget.auth.api.pendingOrders();
+    });
   }
 
+  /// Reloads the orders list and asks the dashboard to reload as well, so one
+  /// refresh action updates both tabs with a single request each.
   Future<void> _refresh() async {
     final future = widget.auth.api.pendingOrders();
-    setState(() => _orders = future);
+    setState(() {
+      _orders = future;
+    });
+    widget.refresh.notifyChanged(source: this);
     try {
       await future;
     } catch (_) {
@@ -82,7 +89,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         if (snapshot.hasError) {
           return ErrorView(
             message: _errorText(snapshot.error),
-            onRetry: _reload,
+            onRetry: _refresh,
           );
         }
         return _list(context, snapshot.data ?? const <PurchaseOrder>[]);
@@ -119,7 +126,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ),
           IconButton(
             tooltip: 'Refresh',
-            onPressed: _reload,
+            onPressed: _refresh,
             color: colors.mutedForeground,
             icon: const Icon(Icons.refresh),
           ),

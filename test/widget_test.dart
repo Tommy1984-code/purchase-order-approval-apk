@@ -8,6 +8,7 @@ import 'package:abg_purchase_approval/core/theme/app_theme.dart';
 import 'package:abg_purchase_approval/screens/home_shell.dart';
 import 'package:abg_purchase_approval/screens/login_screen.dart';
 import 'package:abg_purchase_approval/screens/order_detail_screen.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -129,7 +130,11 @@ const _historyPayload = {
     'sender_id': r'EXAMPLE\jdoe',
     'approval_history': [
       {'sequence_no': 1, 'approver_id': 'supervisor', 'status': 'Approved'},
-      {'sequence_no': 2, 'approver_id': 'procurement manager', 'status': 'Open'},
+      {
+        'sequence_no': 2,
+        'approver_id': 'procurement manager',
+        'status': 'Open',
+      },
     ],
   },
 };
@@ -512,5 +517,134 @@ void main() {
     expect(find.text('20-B-SH-1'), findsOneWidget);
     expect(find.text('18'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
+  });
+
+  test('shared refresh can skip the screen that raised it', () {
+    final refresh = OrdersRefresh();
+    final source = Object();
+    final seen = <String>[];
+    refresh.addListener(() {
+      seen.add(refresh.isSource(source) ? 'source' : 'other');
+    });
+
+    refresh.notifyChanged(source: source);
+    refresh.notifyChanged();
+
+    expect(seen, ['source', 'other']);
+    expect(refresh.isSource(source), isFalse);
+  });
+
+  testWidgets('dashboard refresh reloads both tabs with one request each', (
+    tester,
+  ) async {
+    final store = _MemoryTokenStore();
+    await store.write(
+      const SessionUser(token: 'token', identity: r'EXAMPLE\jdoe'),
+    );
+    var orderRequests = 0;
+    final client = MockClient((request) async {
+      if (request.url.path == '/api/v1/approvals') {
+        orderRequests++;
+        return http.Response(
+          jsonEncode(_ordersPayload),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('{}', 404);
+    });
+    final auth = AuthController(
+      baseUrl: 'http://test',
+      store: store,
+      httpClient: client,
+    );
+    await auth.restore();
+
+    await tester.pumpWidget(
+      ShadApp(
+        theme: AbgTheme.light(),
+        home: HomeShell(auth: auth, onToggleTheme: (_) {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The dashboard and the orders list each load once when the shell opens.
+    expect(orderRequests, 2);
+    expect(find.byTooltip('Refresh'), findsOneWidget);
+    expect(
+      find.byTooltip('Refresh', skipOffstage: false),
+      findsNWidgets(2),
+    );
+
+    await tester.tap(find.byTooltip('Refresh'));
+    await tester.pumpAndSettle();
+
+    // One tap reloads the dashboard and the orders list, with no duplicates.
+    expect(orderRequests, 4);
+    expect(find.text('Overview'), findsOneWidget);
+  });
+
+  testWidgets('dashboard can pull to refresh, even with no pending orders', (
+    tester,
+  ) async {
+    final store = _MemoryTokenStore();
+    await store.write(
+      const SessionUser(token: 'token', identity: r'EXAMPLE\jdoe'),
+    );
+    var orderRequests = 0;
+    final client = MockClient((request) async {
+      if (request.url.path == '/api/v1/approvals') {
+        orderRequests++;
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'message': 'ok',
+            'data': {'total': 0, 'orders': []},
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('{}', 404);
+    });
+    final auth = AuthController(
+      baseUrl: 'http://test',
+      store: store,
+      httpClient: client,
+    );
+    await auth.restore();
+
+    await tester.pumpWidget(
+      ShadApp(
+        theme: AbgTheme.light(),
+        home: HomeShell(auth: auth, onToggleTheme: (_) {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(orderRequests, 2);
+    expect(find.byType(RefreshIndicator), findsOneWidget);
+    expect(
+      find.byType(RefreshIndicator, skipOffstage: false),
+      findsNWidgets(2),
+    );
+    expect(find.byTooltip('Refresh'), findsOneWidget);
+    expect(
+      find.byTooltip('Refresh', skipOffstage: false),
+      findsNWidgets(2),
+    );
+    expect(find.text('No pending orders'), findsWidgets);
+
+    final dashboardList = find.descendant(
+      of: find.byType(RefreshIndicator).first,
+      matching: find.byType(SingleChildScrollView),
+    );
+    expect(dashboardList, findsOneWidget);
+
+    await tester.fling(dashboardList, const Offset(0, 320), 1000);
+    await tester.pumpAndSettle();
+
+    // The dashboard and the orders list both reloaded.
+    expect(orderRequests, 4);
   });
 }
