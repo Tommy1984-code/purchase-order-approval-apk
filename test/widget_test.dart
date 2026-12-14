@@ -128,10 +128,34 @@ const _historyPayload = {
 };
 
 void main() {
-  testWidgets('login shows only username and password', (tester) async {
+  testWidgets('login shows the company selector, username and password', (
+    tester,
+  ) async {
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/companies')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'message': 'Companies retrieved successfully',
+            'data': {
+              'total': 2,
+              'companies': [
+                {'id': 'asku', 'title': 'ASKU'},
+                {'id': 'girum', 'title': 'Girum Hospital'},
+              ],
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('{}', 404);
+    });
+
     final auth = AuthController(
-      baseUrl: 'http://localhost:8010',
+      baseUrl: 'http://test',
       store: _MemoryTokenStore(),
+      httpClient: client,
     );
 
     await tester.pumpWidget(
@@ -140,13 +164,74 @@ void main() {
         home: LoginScreen(auth: auth),
       ),
     );
+    await tester.pump();
 
+    expect(find.text('Company'), findsOneWidget);
+    expect(find.text('ASKU'), findsWidgets);
     expect(find.text('Username'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
     expect(find.widgetWithText(KiteButton, 'Sign in'), findsOneWidget);
     expect(find.text('Domain'), findsNothing);
     expect(find.text('Create account'), findsNothing);
     expect(find.text('Forgot password'), findsNothing);
+  });
+
+  test('login sends the selected company as the X-Company header', () async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.url.path.endsWith('/auth/login')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'message': 'Login successful',
+            'data': {
+              'access_token': 'token-123',
+              'token_type': 'bearer',
+              'expires_in': 900,
+              'identity': r'EXAMPLE\jdoe',
+              'company': 'Girum Hospital',
+              'company_id': 'girum',
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'message': 'ok',
+          'data': {'count': 0},
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+
+    final auth = AuthController(
+      baseUrl: 'http://test',
+      store: _MemoryTokenStore(),
+      httpClient: client,
+    );
+
+    await auth.signIn(
+      username: 'jdoe',
+      password: 'secret',
+      company: 'Girum Hospital',
+    );
+
+    String? headerOf(http.Request request, String name) =>
+        request.headers[name] ?? request.headers[name.toLowerCase()];
+
+    expect(headerOf(requests.first, 'X-Company'), 'Girum Hospital');
+    expect(auth.user?.company, 'Girum Hospital');
+
+    await auth.api.pendingCount();
+
+    expect(requests, hasLength(2));
+    expect(headerOf(requests.last, 'X-Company'), 'Girum Hospital');
+    expect(headerOf(requests.last, 'Authorization'), 'Bearer token-123');
   });
 
   testWidgets('dashboard and orders render real pending orders', (

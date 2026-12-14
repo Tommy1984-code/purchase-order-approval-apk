@@ -13,12 +13,32 @@ int _asInt(Object? value) {
   return int.tryParse(value?.toString() ?? '') ?? 0;
 }
 
+/// A company served by the API (ASKU, Girum Hospital, …).
+class CompanyInfo {
+  const CompanyInfo({required this.id, required this.title});
+
+  final String id;
+  final String title;
+
+  factory CompanyInfo.fromJson(Map<String, dynamic> json) => CompanyInfo(
+    id: _asString(json['id']).trim(),
+    title: _asString(json['title']).trim(),
+  );
+}
+
 /// The signed-in identity returned by the backend.
 class SessionUser {
-  const SessionUser({required this.token, required this.identity});
+  const SessionUser({
+    required this.token,
+    required this.identity,
+    this.company = 'ASKU',
+  });
 
   final String token;
   final String identity;
+
+  /// Company title selected at login, for example `ASKU`.
+  final String company;
 
   /// `EXAMPLE\jdoe` becomes `jdoe`.
   String get displayName {

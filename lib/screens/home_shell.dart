@@ -149,6 +149,18 @@ class _TopBar extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          if (mobile && user.company.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: KiteSpace.xs),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 110),
+                child: Text(
+                  user.company,
+                  style: text.muted.copyWith(fontSize: 11),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
           IconButton(
             tooltip: brightness == Brightness.dark ? 'Light theme' : 'Dark theme',
             iconSize: 18,
@@ -294,6 +306,11 @@ class _Sidebar extends StatelessWidget {
                       ),
                       Text(
                         user.identity,
+                        style: text.muted.copyWith(fontSize: 11),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        user.company,
                         style: text.muted.copyWith(fontSize: 11),
                         overflow: TextOverflow.ellipsis,
                       ),

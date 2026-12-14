@@ -23,6 +23,24 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _busy = false;
   bool _obscure = true;
 
+  String? _company;
+  List<String> _companies = const ['ASKU'];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCompanies();
+  }
+
+  Future<void> _loadCompanies() async {
+    final companies = await widget.auth.loadCompanies();
+    if (!mounted) return;
+    setState(() {
+      _companies = [for (final company in companies) company.title];
+      _company ??= _companies.first;
+    });
+  }
+
   @override
   void dispose() {
     _username.dispose();
@@ -35,6 +53,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_busy) return;
     final username = _username.text.trim();
     final password = _password.text;
+    final company = _company ?? _companies.first;
     if (username.isEmpty || password.isEmpty) {
       setState(() => _error = 'Enter your username and password.');
       return;
@@ -47,7 +66,11 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      await widget.auth.signIn(username: username, password: password);
+      await widget.auth.signIn(
+        username: username,
+        password: password,
+        company: company,
+      );
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
@@ -113,6 +136,21 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            KiteField(
+                              label: 'Company',
+                              child: KiteSelect<String>(
+                                options: _companies,
+                                labelOf: (title) => title,
+                                value: _company ?? _companies.first,
+                                placeholder: 'Select company',
+                                onChanged: _busy
+                                    ? null
+                                    : (value) {
+                                        if (value == null) return;
+                                        setState(() => _company = value);
+                                      },
+                              ),
+                            ),
                             KiteField(
                               label: 'Username',
                               child: KiteInput(

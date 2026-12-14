@@ -44,7 +44,7 @@ class AuthController extends ChangeNotifier {
         _status = AuthStatus.signedOut;
       } else {
         _user = saved;
-        _api = _clientFor(saved.token);
+        _api = _clientFor(saved.token, saved.company);
         _status = AuthStatus.signedIn;
       }
     } catch (_) {
@@ -53,15 +53,32 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Companies offered on the login screen. Falls back to ASKU offline.
+  Future<List<CompanyInfo>> loadCompanies() async {
+    try {
+      final client = ApiClient(baseUrl: baseUrl, httpClient: _httpClient);
+      final companies = await client.companies();
+      if (companies.isNotEmpty) return companies;
+    } catch (_) {
+      // Keep the login screen usable when the backend is unreachable.
+    }
+    return const [CompanyInfo(id: 'asku', title: 'ASKU')];
+  }
+
   Future<void> signIn({
     required String username,
     required String password,
+    required String company,
   }) async {
-    final client = ApiClient(baseUrl: baseUrl, httpClient: _httpClient);
+    final client = ApiClient(
+      baseUrl: baseUrl,
+      company: company,
+      httpClient: _httpClient,
+    );
     final session = await client.login(username: username, password: password);
     await store.write(session);
     _user = session;
-    _api = _clientFor(session.token);
+    _api = _clientFor(session.token, session.company);
     _status = AuthStatus.signedIn;
     notifyListeners();
   }
@@ -84,9 +101,10 @@ class AuthController extends ChangeNotifier {
     }
   }
 
-  ApiClient _clientFor(String token) => ApiClient(
+  ApiClient _clientFor(String token, String company) => ApiClient(
     baseUrl: baseUrl,
     token: token,
+    company: company,
     httpClient: _httpClient,
     onUnauthorized: () => unawaited(_expire()),
   );

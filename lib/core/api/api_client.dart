@@ -14,15 +14,19 @@ class ApiClient {
   ApiClient({
     required String baseUrl,
     String? token,
+    String? company,
     http.Client? httpClient,
     this.onUnauthorized,
   }) : _baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), ''),
        // ignore: prefer_initializing_formals
        _token = token,
+       // ignore: prefer_initializing_formals
+       _company = company,
        _http = httpClient ?? http.Client();
 
   final String _baseUrl;
   final String? _token;
+  final String? _company;
   final http.Client _http;
 
   /// Called when an authenticated request is rejected with 401.
@@ -36,7 +40,19 @@ class ApiClient {
     'Accept': 'application/json',
     'Content-Type': 'application/json',
     if (_token != null) 'Authorization': 'Bearer $_token',
+    if (_company != null && _company.isNotEmpty) 'X-Company': _company,
   };
+
+  /// Companies served by the backend, used by the login selector.
+  Future<List<CompanyInfo>> companies() async {
+    final data = await _request('GET', '/companies');
+    final raw = data['companies'];
+    if (raw is! List) return const [];
+    return [
+      for (final item in raw)
+        if (item is Map) CompanyInfo.fromJson(Map<String, dynamic>.from(item)),
+    ];
+  }
 
   Future<SessionUser> login({
     required String username,
@@ -52,9 +68,11 @@ class ApiClient {
     if (token is! String || token.isEmpty) {
       throw const ApiException('The server returned an unexpected response.');
     }
+    final company = data['company'];
     return SessionUser(
       token: token,
       identity: identity is String ? identity : username,
+      company: company is String && company.isNotEmpty ? company : 'ASKU',
     );
   }
 
