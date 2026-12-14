@@ -25,9 +25,13 @@ class AuthController extends ChangeNotifier {
   AuthStatus _status = AuthStatus.restoring;
   SessionUser? _user;
   ApiClient? _api;
+  String? _preferredCompany;
 
   AuthStatus get status => _status;
   SessionUser? get user => _user;
+
+  /// Company used at the last successful login; preselected after sign-out.
+  String? get preferredCompany => _preferredCompany ?? _user?.company;
 
   ApiClient get api {
     final client = _api;
@@ -39,11 +43,17 @@ class AuthController extends ChangeNotifier {
 
   Future<void> restore() async {
     try {
+      _preferredCompany = await store.readPreferredCompany();
+    } catch (_) {
+      _preferredCompany = null;
+    }
+    try {
       final saved = await store.read();
       if (saved == null) {
         _status = AuthStatus.signedOut;
       } else {
         _user = saved;
+        _preferredCompany = saved.company;
         _api = _clientFor(saved.token, saved.company);
         _status = AuthStatus.signedIn;
       }
@@ -78,6 +88,7 @@ class AuthController extends ChangeNotifier {
     final session = await client.login(username: username, password: password);
     await store.write(session);
     _user = session;
+    _preferredCompany = session.company;
     _api = _clientFor(session.token, session.company);
     _status = AuthStatus.signedIn;
     notifyListeners();

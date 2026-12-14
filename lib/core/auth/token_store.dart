@@ -6,6 +6,9 @@ abstract class TokenStore {
   Future<SessionUser?> read();
   Future<void> write(SessionUser user);
   Future<void> clear();
+
+  /// Company used last time the user signed in. Survives sign-out.
+  Future<String?> readPreferredCompany();
 }
 
 /// Persists the bearer token in the platform keystore.
@@ -18,6 +21,7 @@ class SecureTokenStore implements TokenStore {
   static const String _tokenKey = 'abg_access_token';
   static const String _identityKey = 'abg_identity';
   static const String _companyKey = 'abg_company';
+  static const String _preferredCompanyKey = 'abg_last_company';
 
   @override
   Future<SessionUser?> read() async {
@@ -37,6 +41,7 @@ class SecureTokenStore implements TokenStore {
     await _storage.write(key: _tokenKey, value: user.token);
     await _storage.write(key: _identityKey, value: user.identity);
     await _storage.write(key: _companyKey, value: user.company);
+    await _storage.write(key: _preferredCompanyKey, value: user.company);
   }
 
   @override
@@ -44,5 +49,14 @@ class SecureTokenStore implements TokenStore {
     await _storage.delete(key: _tokenKey);
     await _storage.delete(key: _identityKey);
     await _storage.delete(key: _companyKey);
+    // _preferredCompanyKey is deliberately kept so the next login preselects
+    // the company that was used last.
+  }
+
+  @override
+  Future<String?> readPreferredCompany() async {
+    final company = await _storage.read(key: _preferredCompanyKey);
+    if (company == null || company.isEmpty) return null;
+    return company;
   }
 }

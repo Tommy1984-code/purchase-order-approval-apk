@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:kite_ui/kite_ui.dart';
 
 import '../core/api/api_exception.dart';
+import '../core/api/models.dart';
 import '../core/auth/auth_controller.dart';
 import '../core/config.dart';
 
@@ -25,6 +26,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   String? _company;
   List<String> _companies = const ['ASKU'];
+  bool _loadingCompanies = false;
 
   @override
   void initState() {
@@ -33,11 +35,25 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _loadCompanies() async {
-    final companies = await widget.auth.loadCompanies();
-    if (!mounted) return;
+    if (_loadingCompanies) return;
+    _loadingCompanies = true;
+    List<CompanyInfo> companies;
+    try {
+      companies = await widget.auth.loadCompanies();
+    } finally {
+      _loadingCompanies = false;
+    }
+    if (!mounted || companies.isEmpty) return;
     setState(() {
       _companies = [for (final company in companies) company.title];
-      _company ??= _companies.first;
+      final preferred = widget.auth.preferredCompany;
+      if (_company == null) {
+        _company = preferred != null && _companies.contains(preferred)
+            ? preferred
+            : _companies.first;
+      } else if (!_companies.contains(_company)) {
+        _company = _companies.first;
+      }
     });
   }
 
@@ -138,17 +154,22 @@ class _LoginScreenState extends State<LoginScreen> {
                           children: [
                             KiteField(
                               label: 'Company',
-                              child: KiteSelect<String>(
-                                options: _companies,
-                                labelOf: (title) => title,
-                                value: _company ?? _companies.first,
-                                placeholder: 'Select company',
-                                onChanged: _busy
-                                    ? null
-                                    : (value) {
-                                        if (value == null) return;
-                                        setState(() => _company = value);
-                                      },
+                              child: Listener(
+                                // Retry when the backend comes online after the
+                                // screen was opened.
+                                onPointerDown: (_) => _loadCompanies(),
+                                child: KiteSelect<String>(
+                                  options: _companies,
+                                  labelOf: (title) => title,
+                                  value: _company ?? _companies.first,
+                                  placeholder: 'Select company',
+                                  onChanged: _busy
+                                      ? null
+                                      : (value) {
+                                          if (value == null) return;
+                                          setState(() => _company = value);
+                                        },
+                                ),
                               ),
                             ),
                             KiteField(

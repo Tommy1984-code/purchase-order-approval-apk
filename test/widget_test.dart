@@ -16,6 +16,7 @@ import 'package:kite_ui/shadcn.dart';
 
 class _MemoryTokenStore implements TokenStore {
   SessionUser? _user;
+  String? _preferred;
 
   @override
   Future<void> clear() async => _user = null;
@@ -24,7 +25,13 @@ class _MemoryTokenStore implements TokenStore {
   Future<SessionUser?> read() async => _user;
 
   @override
-  Future<void> write(SessionUser user) async => _user = user;
+  Future<void> write(SessionUser user) async {
+    _user = user;
+    _preferred = user.company;
+  }
+
+  @override
+  Future<String?> readPreferredCompany() async => _preferred;
 }
 
 const _ordersPayload = {
@@ -232,6 +239,107 @@ void main() {
     expect(requests, hasLength(2));
     expect(headerOf(requests.last, 'X-Company'), 'Girum Hospital');
     expect(headerOf(requests.last, 'Authorization'), 'Bearer token-123');
+  });
+
+  test('signing out remembers the company that was used', () async {
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/auth/login')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'message': 'Login successful',
+            'data': {
+              'access_token': 'token-123',
+              'token_type': 'bearer',
+              'expires_in': 900,
+              'identity': r'EXAMPLE\jdoe',
+              'company': 'Girum Hospital',
+              'company_id': 'girum',
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'message': 'Logged out',
+          'data': {'logged_out': true},
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    final store = _MemoryTokenStore();
+    final auth = AuthController(
+      baseUrl: 'http://test',
+      store: store,
+      httpClient: client,
+    );
+
+    await auth.signIn(
+      username: 'jdoe',
+      password: 'secret',
+      company: 'Girum Hospital',
+    );
+    await auth.signOut();
+
+    expect(auth.status, AuthStatus.signedOut);
+    expect(auth.preferredCompany, 'Girum Hospital');
+    expect(await store.readPreferredCompany(), 'Girum Hospital');
+  });
+
+  testWidgets('login preselects the company used last time', (tester) async {
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/companies')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'message': 'Companies retrieved successfully',
+            'data': {
+              'total': 2,
+              'companies': [
+                {'id': 'asku', 'title': 'ASKU'},
+                {'id': 'girum', 'title': 'Girum Hospital'},
+              ],
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('{}', 404);
+    });
+    final store = _MemoryTokenStore();
+    await store.write(
+      const SessionUser(
+        token: 'token',
+        identity: r'EXAMPLE\jdoe',
+        company: 'Girum Hospital',
+      ),
+    );
+    await store.clear();
+    final auth = AuthController(
+      baseUrl: 'http://test',
+      store: store,
+      httpClient: client,
+    );
+    await auth.restore();
+
+    expect(auth.status, AuthStatus.signedOut);
+    expect(auth.preferredCompany, 'Girum Hospital');
+
+    await tester.pumpWidget(
+      ShadApp(
+        theme: AbgTheme.light(),
+        home: LoginScreen(auth: auth),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Girum Hospital'), findsWidgets);
+    expect(find.text('ASKU'), findsNothing);
   });
 
   testWidgets('dashboard and orders render real pending orders', (
