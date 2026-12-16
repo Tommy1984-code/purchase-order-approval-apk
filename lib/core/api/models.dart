@@ -67,6 +67,8 @@ class OrderLine {
     required this.unitOfMeasure,
     required this.locationCode,
     required this.currentInventory,
+    required this.currentUnitCost,
+    required this.previousUnitCost,
     required this.amountIncludingVat,
   });
 
@@ -76,6 +78,8 @@ class OrderLine {
   final String unitOfMeasure;
   final String locationCode;
   final double currentInventory;
+  final double currentUnitCost;
+  final double previousUnitCost;
   final double amountIncludingVat;
 
   factory OrderLine.fromJson(Map<String, dynamic> json) => OrderLine(
@@ -85,6 +89,8 @@ class OrderLine {
     unitOfMeasure: _asString(json['unit_of_measure']).trim(),
     locationCode: _asString(json['location_code']).trim(),
     currentInventory: _asDouble(json['current_inventory']),
+    currentUnitCost: _asDouble(json['current_unit_cost']),
+    previousUnitCost: _asDouble(json['previous_unit_cost']),
     amountIncludingVat: _asDouble(json['amount_including_vat']),
   );
 }
@@ -201,6 +207,57 @@ class ApprovalHistory {
                   ApprovalStep.fromJson(Map<String, dynamic>.from(step)),
             ]
           : const [],
+    );
+  }
+}
+
+/// The last posted purchase of one order line item, as reported by NAV.
+class PreviousPurchase {
+  const PreviousPurchase({
+    required this.vendor,
+    required this.item,
+    required this.postingDate,
+    required this.quantity,
+    required this.totalPrice,
+  });
+
+  final String vendor;
+  final String item;
+  final DateTime? postingDate;
+  final double quantity;
+  final double totalPrice;
+
+  factory PreviousPurchase.fromJson(Map<String, dynamic> json) =>
+      PreviousPurchase(
+        vendor: _asString(json['vendor']).trim(),
+        item: _asString(json['item']).trim(),
+        postingDate: DateTime.tryParse(_asString(json['posting_date'])),
+        quantity: _asDouble(json['quantity']),
+        totalPrice: _asDouble(json['total_price']),
+      );
+}
+
+/// The last purchase history of one item line; [previousPurchase] is null when
+/// the item has never been purchased before.
+class ItemPurchaseHistory {
+  const ItemPurchaseHistory({
+    required this.orderNo,
+    required this.lineIndex,
+    required this.previousPurchase,
+  });
+
+  final String orderNo;
+  final int lineIndex;
+  final PreviousPurchase? previousPurchase;
+
+  factory ItemPurchaseHistory.fromJson(Map<String, dynamic> json) {
+    final raw = json['previous_purchase'];
+    return ItemPurchaseHistory(
+      orderNo: _asString(json['order_no']),
+      lineIndex: _asInt(json['line_index']),
+      previousPurchase: raw is Map
+          ? PreviousPurchase.fromJson(Map<String, dynamic>.from(raw))
+          : null,
     );
   }
 }

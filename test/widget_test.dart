@@ -55,6 +55,8 @@ const _ordersPayload = {
             'unit_of_measure': 'PCS',
             'location_code': '10-A-RM-W',
             'current_inventory': 18,
+            'current_unit_cost': 5,
+            'previous_unit_cost': 4.8,
             'amount_including_vat': 500.0,
           },
           {
@@ -64,6 +66,8 @@ const _ordersPayload = {
             'unit_of_measure': 'BOX',
             'location_code': '20-B-SH-1',
             'current_inventory': 3,
+            'current_unit_cost': 6.5,
+            'previous_unit_cost': 6.25,
             'amount_including_vat': 750.5,
           },
         ],
@@ -107,6 +111,8 @@ const _detailPayload = {
         'unit_of_measure': 'PCS',
         'location_code': '10-A-RM-W',
         'current_inventory': 18,
+        'current_unit_cost': 2.72,
+        'previous_unit_cost': 2.55,
         'amount_including_vat': 500.0,
       },
       {
@@ -116,9 +122,37 @@ const _detailPayload = {
         'unit_of_measure': 'BOX',
         'location_code': '20-B-SH-1',
         'current_inventory': 3,
+        'current_unit_cost': 2.65,
+        'previous_unit_cost': 2.60,
         'amount_including_vat': 750.5,
       },
     ],
+  },
+};
+
+const _purchaseHistoryPayload = {
+  'success': true,
+  'message': 'Last purchase history retrieved',
+  'data': {
+    'order_no': 'PO-1001',
+    'line_index': 1,
+    'previous_purchase': {
+      'vendor': 'Berbero Petro Chemical plc',
+      'item': 'Paper',
+      'posting_date': '2017-03-03',
+      'quantity': 51359,
+      'total_price': 57290.96,
+    },
+  },
+};
+
+const _noPurchaseHistoryPayload = {
+  'success': true,
+  'message': 'No previous purchase history',
+  'data': {
+    'order_no': 'PO-1001',
+    'line_index': 2,
+    'previous_purchase': null,
   },
 };
 
@@ -401,6 +435,8 @@ void main() {
       'unit_of_measure': 'PCS',
       'location_code': '10-A-RM-W',
       'current_inventory': 12,
+      'current_unit_cost': 1.0,
+      'previous_unit_cost': 0.97,
       'amount_including_vat': 171.35,
     });
 
@@ -409,6 +445,8 @@ void main() {
     expect(line.unitOfMeasure, 'PCS');
     expect(line.locationCode, '10-A-RM-W');
     expect(line.currentInventory, 12);
+    expect(line.currentUnitCost, 1.0);
+    expect(line.previousUnitCost, 0.97);
   });
 
   test('order line tolerates missing unit and location', () {
@@ -422,6 +460,36 @@ void main() {
     expect(line.unitOfMeasure, '');
     expect(line.locationCode, '');
     expect(line.currentInventory, 0);
+    expect(line.currentUnitCost, 0);
+    expect(line.previousUnitCost, 0);
+  });
+
+  test('last purchase history parses a previous purchase or null', () {
+    final history = ItemPurchaseHistory.fromJson({
+      'order_no': 'PO-1001',
+      'line_index': 1,
+      'previous_purchase': {
+        'vendor': 'Berbero Petro Chemical plc',
+        'item': 'Preform Blue 0.5 ml',
+        'posting_date': '2017-03-03',
+        'quantity': 51359,
+        'total_price': 57290.96,
+      },
+    });
+
+    expect(history.orderNo, 'PO-1001');
+    expect(history.lineIndex, 1);
+    expect(history.previousPurchase?.vendor, 'Berbero Petro Chemical plc');
+    expect(history.previousPurchase?.postingDate, DateTime(2017, 3, 3));
+    expect(history.previousPurchase?.quantity, 51359);
+    expect(history.previousPurchase?.totalPrice, 57290.96);
+
+    final empty = ItemPurchaseHistory.fromJson({
+      'order_no': 'PO-1001',
+      'line_index': 2,
+      'previous_purchase': null,
+    });
+    expect(empty.previousPurchase, isNull);
   });
 
   test('approval history parses a dynamic workflow', () {
@@ -459,11 +527,27 @@ void main() {
     await store.write(
       const SessionUser(token: 'token', identity: r'EXAMPLE\jdoe'),
     );
+    final requested = <String>[];
     final client = MockClient((request) async {
       final path = request.url.path;
+      requested.add(path);
       if (path == '/api/v1/approvals/PO-1001/history') {
         return http.Response(
           jsonEncode(_historyPayload),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      if (path == '/api/v1/approvals/PO-1001/lines/1/last-purchase') {
+        return http.Response(
+          jsonEncode(_purchaseHistoryPayload),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      if (path == '/api/v1/approvals/PO-1001/lines/2/last-purchase') {
+        return http.Response(
+          jsonEncode(_noPurchaseHistoryPayload),
           200,
           headers: {'content-type': 'application/json'},
         );
@@ -517,6 +601,118 @@ void main() {
     expect(find.text('20-B-SH-1'), findsOneWidget);
     expect(find.text('18'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
+
+    expect(requested, contains('/api/v1/approvals/PO-1001/lines/1/last-purchase'));
+    expect(requested, contains('/api/v1/approvals/PO-1001/lines/2/last-purchase'));
+
+    // The two new unit prices are shown on every item.
+    expect(find.text('Current unit price'), findsNWidgets(2));
+    expect(find.text('Previous unit price'), findsNWidgets(2));
+    expect(find.text('ETB 2.72'), findsOneWidget);
+    expect(find.text('ETB 2.55'), findsOneWidget);
+    expect(find.text('ETB 2.65'), findsOneWidget);
+    expect(find.text('ETB 2.60'), findsOneWidget);
+
+    // Each item has its own underlined Last Purchase Information section.
+    expect(find.text('Last Purchase Information'), findsNWidgets(2));
+    final heading = tester.widget<Text>(
+      find.text('Last Purchase Information').first,
+    );
+    expect(heading.style?.decoration, TextDecoration.underline);
+
+    expect(find.text('Vendor'), findsOneWidget);
+    expect(find.text('Posting date'), findsNWidgets(2));
+    expect(find.text('Berbero Petro Chemical plc'), findsOneWidget);
+    expect(find.text('03 Mar 2017'), findsOneWidget);
+    expect(find.text('Quantity'), findsOneWidget);
+    expect(find.text('51359'), findsOneWidget);
+    expect(find.text('Total price'), findsOneWidget);
+    expect(find.text('ETB 57,290.96'), findsOneWidget);
+    expect(find.text('No previous purchase history.'), findsOneWidget);
+  });
+
+  testWidgets('last purchase history can be retried for one item', (
+    tester,
+  ) async {
+    final store = _MemoryTokenStore();
+    await store.write(
+      const SessionUser(token: 'token', identity: r'EXAMPLE\jdoe'),
+    );
+    var lineOneRequests = 0;
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/api/v1/approvals/PO-1001/history') {
+        return http.Response(
+          jsonEncode(_historyPayload),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      if (path == '/api/v1/approvals/PO-1001/lines/1/last-purchase') {
+        lineOneRequests++;
+        if (lineOneRequests == 1) {
+          return http.Response(
+            jsonEncode({
+              'success': false,
+              'message': 'The Purchase Approval service is unavailable.',
+              'error_code': 'SERVICE_UNAVAILABLE',
+            }),
+            503,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          jsonEncode(_purchaseHistoryPayload),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      if (path == '/api/v1/approvals/PO-1001/lines/2/last-purchase') {
+        return http.Response(
+          jsonEncode(_noPurchaseHistoryPayload),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      if (path == '/api/v1/approvals/PO-1001') {
+        return http.Response(
+          jsonEncode(_detailPayload),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('{}', 404);
+    });
+    final auth = AuthController(
+      baseUrl: 'http://test',
+      store: store,
+      httpClient: client,
+    );
+    await auth.restore();
+
+    await tester.pumpWidget(
+      ShadApp(
+        theme: AbgTheme.light(),
+        home: OrderDetailScreen(
+          auth: auth,
+          orderNo: 'PO-1001',
+          refresh: OrdersRefresh(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Could not load purchase history.'), findsOneWidget);
+    expect(find.text('Berbero Petro Chemical plc'), findsNothing);
+
+    await tester.ensureVisible(find.text('Try again'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+
+    expect(lineOneRequests, 2);
+    expect(find.text('Could not load purchase history.'), findsNothing);
+    expect(find.text('Berbero Petro Chemical plc'), findsOneWidget);
   });
 
   test('shared refresh can skip the screen that raised it', () {
