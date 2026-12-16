@@ -7,10 +7,10 @@ final NumberFormat _compact = NumberFormat.compact();
 final DateFormat _date = DateFormat('dd MMM yyyy');
 
 String formatAmount(double value) =>
-    '${AppConfig.currency} ${_amount.format(value)}';
+    '${_amount.format(value)} ${AppConfig.currency}';
 
 String formatCompactAmount(double value) =>
-    '${AppConfig.currency} ${_compact.format(value)}';
+    '${_compact.format(value)} ${AppConfig.currency}';
 
 String formatDate(DateTime? value) => value == null ? '—' : _date.format(value);
 

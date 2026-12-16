@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:kite_ui/kite_ui.dart';
 
@@ -27,6 +29,8 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _company;
   List<String> _companies = const ['ASKU'];
   bool _loadingCompanies = false;
+  bool _companiesLoaded = false;
+  Timer? _companiesRetry;
 
   @override
   void initState() {
@@ -37,28 +41,46 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _loadCompanies() async {
     if (_loadingCompanies) return;
     _loadingCompanies = true;
-    List<CompanyInfo> companies;
+    List<CompanyInfo>? companies;
     try {
       companies = await widget.auth.loadCompanies();
     } finally {
       _loadingCompanies = false;
     }
-    if (!mounted || companies.isEmpty) return;
+    if (!mounted) return;
+    if (companies == null || companies.isEmpty) {
+      // Keep the current list and selection untouched; try again shortly.
+      _scheduleCompaniesRetry();
+      return;
+    }
+
+    _companiesRetry?.cancel();
+    _companiesRetry = null;
+    _companiesLoaded = true;
+    final titles = [for (final company in companies) company.title];
     setState(() {
-      _companies = [for (final company in companies) company.title];
-      final preferred = widget.auth.preferredCompany;
-      if (_company == null) {
-        _company = preferred != null && _companies.contains(preferred)
+      _companies = titles;
+      if (_company == null || !titles.contains(_company)) {
+        final preferred = widget.auth.preferredCompany;
+        _company = preferred != null && titles.contains(preferred)
             ? preferred
-            : _companies.first;
-      } else if (!_companies.contains(_company)) {
-        _company = _companies.first;
+            : titles.first;
       }
+    });
+  }
+
+  /// Retries until the company list has loaded successfully at least once.
+  void _scheduleCompaniesRetry() {
+    if (_companiesLoaded || _companiesRetry != null) return;
+    _companiesRetry = Timer(const Duration(seconds: 4), () {
+      _companiesRetry = null;
+      if (mounted) _loadCompanies();
     });
   }
 
   @override
   void dispose() {
+    _companiesRetry?.cancel();
     _username.dispose();
     _password.dispose();
     _passwordFocus.dispose();

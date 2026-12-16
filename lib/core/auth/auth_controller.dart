@@ -63,16 +63,18 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Companies offered on the login screen. Falls back to ASKU offline.
-  Future<List<CompanyInfo>> loadCompanies() async {
+  /// Companies offered on the login screen, or null when the backend cannot
+  /// be reached. The login screen keeps its current list on failure instead of
+  /// downgrading it to the ASKU-only fallback.
+  Future<List<CompanyInfo>?> loadCompanies() async {
     try {
       final client = ApiClient(baseUrl: baseUrl, httpClient: _httpClient);
       final companies = await client.companies();
       if (companies.isNotEmpty) return companies;
     } catch (_) {
-      // Keep the login screen usable when the backend is unreachable.
+      // The login screen keeps its last known companies.
     }
-    return const [CompanyInfo(id: 'asku', title: 'ASKU')];
+    return null;
   }
 
   Future<void> signIn({

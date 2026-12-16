@@ -304,7 +304,10 @@ class _Meta extends StatelessWidget {
       children: [
         Text(
           label,
-          style: text.muted.copyWith(fontSize: 12),
+          style: text.muted.copyWith(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
           textAlign: crossAxisAlignment == CrossAxisAlignment.end
               ? TextAlign.end
               : TextAlign.start,
@@ -313,7 +316,6 @@ class _Meta extends StatelessWidget {
         Text(
           value,
           style: text.small.copyWith(
-            fontWeight: FontWeight.w600,
             fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
           ),
           textAlign: crossAxisAlignment == CrossAxisAlignment.end
@@ -515,7 +517,12 @@ class _ItemBlockState extends State<_ItemBlock> {
       padding: const EdgeInsets.symmetric(vertical: KiteSpace.lg),
       decoration: widget.showDivider
           ? BoxDecoration(
-              border: Border(bottom: BorderSide(color: colors.border)),
+              border: Border(
+                bottom: BorderSide(
+                  color: colors.mutedForeground.withValues(alpha: 0.55),
+                  width: 2,
+                ),
+              ),
             )
           : null,
       child: Column(

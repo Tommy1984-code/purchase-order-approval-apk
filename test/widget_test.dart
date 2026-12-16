@@ -381,6 +381,84 @@ void main() {
     expect(find.text('ASKU'), findsNothing);
   });
 
+  testWidgets('a failed company refresh keeps Girum in the selector', (
+    tester,
+  ) async {
+    var companyRequests = 0;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/companies')) {
+        companyRequests++;
+        if (companyRequests > 1) {
+          return http.Response(
+            jsonEncode({
+              'success': false,
+              'message': 'The Purchase Approval service is unavailable.',
+              'error_code': 'SERVICE_UNAVAILABLE',
+            }),
+            503,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'message': 'Companies retrieved successfully',
+            'data': {
+              'total': 2,
+              'companies': [
+                {'id': 'asku', 'title': 'ASKU'},
+                {'id': 'girum', 'title': 'Girum Hospital'},
+              ],
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('{}', 404);
+    });
+    final store = _MemoryTokenStore();
+    await store.write(
+      const SessionUser(
+        token: 'token',
+        identity: r'EXAMPLE\jdoe',
+        company: 'Girum Hospital',
+      ),
+    );
+    await store.clear();
+    final auth = AuthController(
+      baseUrl: 'http://test',
+      store: store,
+      httpClient: client,
+    );
+    await auth.restore();
+
+    await tester.pumpWidget(
+      ShadApp(
+        theme: AbgTheme.light(),
+        home: LoginScreen(auth: auth),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(companyRequests, 1);
+    expect(find.text('Girum Hospital'), findsWidgets);
+    expect(find.text('ASKU'), findsNothing);
+
+    // Touching the selector re-fetches the companies; if that request fails
+    // the list and the selected Girum company must stay intact.
+    await tester.tap(find.byType(KiteSelect<String>));
+    await tester.pumpAndSettle();
+
+    expect(companyRequests, 2);
+    expect(find.text('Girum Hospital'), findsWidgets);
+    final selector = tester.widget<KiteSelect<String>>(
+      find.byType(KiteSelect<String>),
+    );
+    expect(selector.value, 'Girum Hospital');
+    expect(selector.options, ['ASKU', 'Girum Hospital']);
+  });
+
   testWidgets('dashboard and orders render real pending orders', (
     tester,
   ) async {
@@ -608,10 +686,10 @@ void main() {
     // The two new unit prices are shown on every item.
     expect(find.text('Current unit price'), findsNWidgets(2));
     expect(find.text('Previous unit price'), findsNWidgets(2));
-    expect(find.text('ETB 2.72'), findsOneWidget);
-    expect(find.text('ETB 2.55'), findsOneWidget);
-    expect(find.text('ETB 2.65'), findsOneWidget);
-    expect(find.text('ETB 2.60'), findsOneWidget);
+    expect(find.text('2.72 ETB'), findsOneWidget);
+    expect(find.text('2.55 ETB'), findsOneWidget);
+    expect(find.text('2.65 ETB'), findsOneWidget);
+    expect(find.text('2.60 ETB'), findsOneWidget);
 
     // Each item has its own underlined Last Purchase Information section.
     expect(find.text('Last Purchase Information'), findsNWidgets(2));
@@ -627,8 +705,32 @@ void main() {
     expect(find.text('Quantity'), findsOneWidget);
     expect(find.text('51359'), findsOneWidget);
     expect(find.text('Total price'), findsOneWidget);
-    expect(find.text('ETB 57,290.96'), findsOneWidget);
+    expect(find.text('57,290.96 ETB'), findsOneWidget);
     expect(find.text('No previous purchase history.'), findsOneWidget);
+
+    // Labels are slightly bold; values stay regular weight.
+    final label = tester.widget<Text>(find.text('Item').first);
+    expect(label.style?.fontWeight, FontWeight.w600);
+    final value = tester.widget<Text>(find.text('Paper'));
+    expect(value.style?.fontWeight, isNot(FontWeight.w600));
+    final historyLabel = tester.widget<Text>(find.text('Vendor'));
+    expect(historyLabel.style?.fontWeight, FontWeight.w600);
+    final historyValue = tester.widget<Text>(
+      find.text('Berbero Petro Chemical plc'),
+    );
+    expect(historyValue.style?.fontWeight, isNot(FontWeight.w600));
+
+    // The separator between two items is stronger than the inner soft line.
+    final separator = tester.widget<Container>(
+      find.byWidgetPredicate((widget) {
+        if (widget is! Container || widget.decoration is! BoxDecoration) {
+          return false;
+        }
+        final border = (widget.decoration! as BoxDecoration).border;
+        return border is Border && border.bottom.width == 2;
+      }),
+    );
+    expect(separator, isNotNull);
   });
 
   testWidgets('last purchase history can be retried for one item', (
