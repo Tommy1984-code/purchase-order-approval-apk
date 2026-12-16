@@ -298,15 +298,17 @@ class _Meta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = KiteColors.of(context);
     final text = KiteText.of(context);
     return Column(
       crossAxisAlignment: crossAxisAlignment,
       children: [
         Text(
           label,
-          style: text.muted.copyWith(
-            fontSize: 12,
+          style: text.small.copyWith(
+            fontSize: 14,
             fontWeight: FontWeight.w600,
+            color: colors.foreground,
           ),
           textAlign: crossAxisAlignment == CrossAxisAlignment.end
               ? TextAlign.end
@@ -315,7 +317,10 @@ class _Meta extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           value,
-          style: text.small.copyWith(
+          style: text.muted.copyWith(
+            fontSize: 12,
+            fontWeight: FontWeight.w400,
+            color: colors.mutedForeground,
             fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
           ),
           textAlign: crossAxisAlignment == CrossAxisAlignment.end

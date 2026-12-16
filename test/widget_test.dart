@@ -708,17 +708,24 @@ void main() {
     expect(find.text('57,290.96 ETB'), findsOneWidget);
     expect(find.text('No previous purchase history.'), findsOneWidget);
 
-    // Labels are slightly bold; values stay regular weight.
+    // Labels are larger, dark and slightly bold; values are smaller, muted
+    // and regular weight.
     final label = tester.widget<Text>(find.text('Item').first);
+    expect(label.style?.fontSize, 14);
     expect(label.style?.fontWeight, FontWeight.w600);
     final value = tester.widget<Text>(find.text('Paper'));
-    expect(value.style?.fontWeight, isNot(FontWeight.w600));
+    expect(value.style?.fontSize, 12);
+    expect(value.style?.fontWeight, FontWeight.w400);
+    expect(value.style?.color, isNotNull);
+    expect(value.style?.color, isNot(label.style?.color));
     final historyLabel = tester.widget<Text>(find.text('Vendor'));
+    expect(historyLabel.style?.fontSize, 14);
     expect(historyLabel.style?.fontWeight, FontWeight.w600);
     final historyValue = tester.widget<Text>(
       find.text('Berbero Petro Chemical plc'),
     );
-    expect(historyValue.style?.fontWeight, isNot(FontWeight.w600));
+    expect(historyValue.style?.fontSize, 12);
+    expect(historyValue.style?.fontWeight, FontWeight.w400);
 
     // The separator between two items is stronger than the inner soft line.
     final separator = tester.widget<Container>(
