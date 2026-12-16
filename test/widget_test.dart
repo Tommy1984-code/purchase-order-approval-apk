@@ -716,7 +716,8 @@ void main() {
     final value = tester.widget<Text>(find.text('Paper'));
     expect(value.style?.fontSize, 12);
     expect(value.style?.fontWeight, FontWeight.w400);
-    expect(value.style?.color, isNotNull);
+    expect(label.style?.color?.a, 1.0);
+    expect(value.style?.color?.a, closeTo(0.72, 0.001));
     expect(value.style?.color, isNot(label.style?.color));
     final historyLabel = tester.widget<Text>(find.text('Vendor'));
     expect(historyLabel.style?.fontSize, 14);

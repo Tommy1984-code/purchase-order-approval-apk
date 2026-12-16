@@ -320,7 +320,7 @@ class _Meta extends StatelessWidget {
           style: text.muted.copyWith(
             fontSize: 12,
             fontWeight: FontWeight.w400,
-            color: colors.mutedForeground,
+            color: colors.foreground.withValues(alpha: 0.72),
             fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
           ),
           textAlign: crossAxisAlignment == CrossAxisAlignment.end
