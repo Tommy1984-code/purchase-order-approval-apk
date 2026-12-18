@@ -6,7 +6,10 @@ import '../core/api/models.dart';
 import '../core/auth/auth_controller.dart';
 import '../core/format.dart';
 import '../core/orders_refresh.dart';
+import '../widgets/approval_status.dart';
+import '../widgets/detail_top_bar.dart';
 import '../widgets/dialogs.dart';
+import '../widgets/meta.dart';
 import '../widgets/states.dart';
 
 class OrderDetailScreen extends StatefulWidget {
@@ -118,8 +121,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            _DetailTopBar(
+            DetailTopBar(
               orderNo: widget.orderNo,
+              badgeLabel: 'Pending',
+              badgeTone: KiteTone.warning,
               onBack: () => Navigator.of(context).pop(false),
             ),
             Expanded(
@@ -184,12 +189,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       spacing: KiteSpace.xxl,
                       runSpacing: KiteSpace.lg,
                       children: [
-                        _Meta(label: 'Order number', value: order.orderNo),
-                        _Meta(
+                        Meta(label: 'Order number', value: order.orderNo),
+                        Meta(
                           label: 'Posting date',
                           value: formatDate(order.postingDate),
                         ),
-                        _Meta(
+                        Meta(
                           label: 'Total amount',
                           value: formatAmount(order.totalAmount),
                         ),
@@ -242,96 +247,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 }
 
-class _DetailTopBar extends StatelessWidget {
-  const _DetailTopBar({required this.orderNo, required this.onBack});
-
-  final String orderNo;
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = KiteColors.of(context);
-    final text = KiteText.of(context);
-    return Container(
-      height: 60,
-      padding: const EdgeInsets.symmetric(horizontal: KiteSpace.sm),
-      decoration: BoxDecoration(
-        color: colors.card,
-        border: BorderDirectional(bottom: BorderSide(color: colors.border)),
-      ),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: 'Back',
-            icon: const Icon(Icons.arrow_back),
-            color: colors.mutedForeground,
-            onPressed: onBack,
-          ),
-          const SizedBox(width: KiteSpace.xs),
-          Expanded(
-            child: Text(
-              'Order $orderNo',
-              style: text.large,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const KiteBadge('Pending', tone: KiteTone.warning),
-          const SizedBox(width: KiteSpace.lg),
-        ],
-      ),
-    );
-  }
-}
-
-class _Meta extends StatelessWidget {
-  const _Meta({
-    required this.label,
-    required this.value,
-    this.crossAxisAlignment = CrossAxisAlignment.start,
-    this.tabular = false,
-  });
-
-  final String label;
-  final String value;
-  final CrossAxisAlignment crossAxisAlignment;
-  final bool tabular;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = KiteColors.of(context);
-    final text = KiteText.of(context);
-    return Column(
-      crossAxisAlignment: crossAxisAlignment,
-      children: [
-        Text(
-          label,
-          style: text.small.copyWith(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: colors.foreground,
-          ),
-          textAlign: crossAxisAlignment == CrossAxisAlignment.end
-              ? TextAlign.end
-              : TextAlign.start,
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: text.muted.copyWith(
-            fontSize: 12,
-            fontWeight: FontWeight.w400,
-            color: colors.foreground.withValues(alpha: 0.72),
-            fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
-          ),
-          textAlign: crossAxisAlignment == CrossAxisAlignment.end
-              ? TextAlign.end
-              : TextAlign.start,
-        ),
-      ],
-    );
-  }
-}
-
 /// The approval workflow of one order, shown inside the header card.
 ///
 /// The number of steps is decided by NAV, so the list is rendered from the
@@ -340,15 +255,6 @@ class _ApprovalWorkflow extends StatelessWidget {
   const _ApprovalWorkflow({required this.history});
 
   final Future<ApprovalHistory> history;
-
-  static KiteTone _toneFor(String status) {
-    return switch (status.toLowerCase()) {
-      'approved' => KiteTone.success,
-      'open' || 'pending' => KiteTone.warning,
-      'rejected' => KiteTone.danger,
-      _ => KiteTone.neutral,
-    };
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -450,7 +356,7 @@ class _ApprovalWorkflow extends StatelessWidget {
                       const SizedBox(width: KiteSpace.sm),
                       KiteBadge(
                         step.status.isEmpty ? 'Unknown' : step.status,
-                        tone: _toneFor(step.status),
+                        tone: approvalStatusTone(step.status),
                       ),
                     ],
                   ),
@@ -538,7 +444,7 @@ class _ItemBlockState extends State<_ItemBlock> {
             children: [
               Expanded(
                 flex: 2,
-                child: _Meta(
+                child: Meta(
                   label: 'Item',
                   value: item.description.isEmpty
                       ? 'No description'
@@ -548,7 +454,7 @@ class _ItemBlockState extends State<_ItemBlock> {
               if (item.locationCode.isNotEmpty) ...[
                 const SizedBox(width: KiteSpace.lg),
                 Expanded(
-                  child: _Meta(
+                  child: Meta(
                     label: 'Location',
                     value: item.locationCode,
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -562,14 +468,14 @@ class _ItemBlockState extends State<_ItemBlock> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: _Meta(
+                child: Meta(
                   label: 'Qty',
                   value: _quantityLabel,
                 ),
               ),
               const SizedBox(width: KiteSpace.lg),
               Expanded(
-                child: _Meta(
+                child: Meta(
                   label: 'In stock',
                   value: formatQuantity(item.currentInventory),
                 ),
@@ -577,7 +483,7 @@ class _ItemBlockState extends State<_ItemBlock> {
               const SizedBox(width: KiteSpace.lg),
               Expanded(
                 flex: 2,
-                child: _Meta(
+                child: Meta(
                   label: 'Amount incl. VAT',
                   value: formatAmount(item.amountIncludingVat),
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -591,7 +497,7 @@ class _ItemBlockState extends State<_ItemBlock> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: _Meta(
+                child: Meta(
                   label: 'Current unit price',
                   value: formatAmount(item.currentUnitCost),
                   tabular: true,
@@ -599,7 +505,7 @@ class _ItemBlockState extends State<_ItemBlock> {
               ),
               const SizedBox(width: KiteSpace.lg),
               Expanded(
-                child: _Meta(
+                child: Meta(
                   label: 'Previous unit price',
                   value: formatAmount(item.previousUnitCost),
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -712,7 +618,7 @@ class _ItemBlockState extends State<_ItemBlock> {
           children: [
             Expanded(
               flex: 3,
-              child: _Meta(
+              child: Meta(
                 label: 'Vendor',
                 value: purchase.vendor.isEmpty ? '—' : purchase.vendor,
               ),
@@ -720,7 +626,7 @@ class _ItemBlockState extends State<_ItemBlock> {
             const SizedBox(width: KiteSpace.lg),
             Expanded(
               flex: 2,
-              child: _Meta(
+              child: Meta(
                 label: 'Posting date',
                 value: formatDate(purchase.postingDate),
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -734,7 +640,7 @@ class _ItemBlockState extends State<_ItemBlock> {
           children: [
             Expanded(
               flex: 3,
-              child: _Meta(
+              child: Meta(
                 label: 'Quantity',
                 value: formatQuantity(purchase.quantity),
               ),
@@ -742,7 +648,7 @@ class _ItemBlockState extends State<_ItemBlock> {
             const SizedBox(width: KiteSpace.lg),
             Expanded(
               flex: 2,
-              child: _Meta(
+              child: Meta(
                 label: 'Total price',
                 value: formatAmount(purchase.totalPrice),
                 crossAxisAlignment: CrossAxisAlignment.end,

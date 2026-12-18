@@ -139,6 +139,31 @@ class ApiClient {
     return ApprovalResult.fromJson(data);
   }
 
+  Future<int> releasedCount() async {
+    final data = await _request('GET', '/released-orders/count');
+    final value = data['count'];
+    return value is num ? value.toInt() : int.tryParse('$value') ?? 0;
+  }
+
+  Future<List<ReleasedOrderSummary>> releasedOrders() async {
+    final data = await _request('GET', '/released-orders');
+    final raw = data['orders'];
+    if (raw is! List) return const [];
+    return [
+      for (final item in raw)
+        if (item is Map)
+          ReleasedOrderSummary.fromJson(Map<String, dynamic>.from(item)),
+    ];
+  }
+
+  Future<ReleasedOrder> releasedOrder(String orderNo) async {
+    final data = await _request(
+      'GET',
+      '/released-orders/${Uri.encodeComponent(orderNo)}',
+    );
+    return ReleasedOrder.fromJson(data);
+  }
+
   Future<Map<String, dynamic>> _request(
     String method,
     String path, {

@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
 import 'badge.dart';
 import 'tokens.dart';
@@ -57,12 +57,16 @@ class KiteStat extends StatelessWidget {
     required this.value,
     this.delta,
     this.deltaTone = KiteTone.neutral,
+    this.onTap,
   });
 
   final String label;
   final String value;
   final String? delta;
   final KiteTone deltaTone;
+
+  /// Makes the tile tappable when set; the look is unchanged without it.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -73,13 +77,8 @@ class KiteStat extends StatelessWidget {
       KiteTone.danger => const Color(0xFFB03D0B),
       _ => c.mutedForeground,
     };
-    return Container(
+    final content = Padding(
       padding: const EdgeInsets.all(KiteSpace.xl),
-      decoration: BoxDecoration(
-        color: c.card,
-        border: Border.all(color: c.border),
-        borderRadius: KiteRadius.allLg,
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -97,6 +96,32 @@ class KiteStat extends StatelessWidget {
             Text(delta!, style: t.small.copyWith(color: deltaColor)),
           ],
         ],
+      ),
+    );
+    if (onTap == null) {
+      return Container(
+        decoration: BoxDecoration(
+          color: c.card,
+          border: Border.all(color: c.border),
+          borderRadius: KiteRadius.allLg,
+        ),
+        child: content,
+      );
+    }
+    return Material(
+      color: c.card,
+      borderRadius: KiteRadius.allLg,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        borderRadius: KiteRadius.allLg,
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: c.border),
+            borderRadius: KiteRadius.allLg,
+          ),
+          child: content,
+        ),
       ),
     );
   }

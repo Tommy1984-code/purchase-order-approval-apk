@@ -6,6 +6,7 @@ import '../core/auth/auth_controller.dart';
 import '../core/orders_refresh.dart';
 import 'dashboard_screen.dart';
 import 'orders_screen.dart';
+import 'released_orders_screen.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({
@@ -22,13 +23,22 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int _index = 0;
+  static const int _dashboardTab = 0;
+  static const int _ordersTab = 1;
+  static const int _releasedTab = 2;
 
-  /// Shared between the dashboard and the orders list so both reload together
-  /// after an order is approved or rejected.
+  int _index = _dashboardTab;
+
+  /// Shared between the dashboard, the pending list and the released list so
+  /// all three reload together after an order is approved or rejected or when
+  /// any of them is refreshed.
   final OrdersRefresh _ordersRefresh = OrdersRefresh();
 
-  String get _title => _index == 0 ? 'Dashboard' : 'Pending Orders';
+  String get _title => switch (_index) {
+    _dashboardTab => 'Dashboard',
+    _ordersTab => 'Pending Orders',
+    _ => 'Released Orders',
+  };
 
   void _select(int index) => setState(() => _index = index);
 
@@ -50,8 +60,14 @@ class _HomeShellState extends State<HomeShell> {
     final content = IndexedStack(
       index: _index,
       children: [
-        DashboardScreen(auth: widget.auth, refresh: _ordersRefresh),
+        DashboardScreen(
+          auth: widget.auth,
+          refresh: _ordersRefresh,
+          onOpenPendingOrders: () => _select(_ordersTab),
+          onOpenReleasedOrders: () => _select(_releasedTab),
+        ),
         OrdersScreen(auth: widget.auth, refresh: _ordersRefresh),
+        ReleasedOrdersScreen(auth: widget.auth, refresh: _ordersRefresh),
       ],
     );
 
@@ -285,6 +301,13 @@ class _Sidebar extends StatelessWidget {
                   active: index == 1,
                   onTap: () => onSelect(1),
                 ),
+                _NavTile(
+                  icon: Icons.verified_outlined,
+                  activeIcon: Icons.verified,
+                  label: 'Released Orders',
+                  active: index == 2,
+                  onTap: () => onSelect(2),
+                ),
               ],
             ),
           ),
@@ -419,6 +442,11 @@ class _BottomBar extends StatelessWidget {
           icon: Icon(Icons.receipt_long_outlined, size: 20),
           selectedIcon: Icon(Icons.receipt_long, size: 20),
           label: 'Orders',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.verified_outlined, size: 20),
+          selectedIcon: Icon(Icons.verified, size: 20),
+          label: 'Released',
         ),
       ],
     );

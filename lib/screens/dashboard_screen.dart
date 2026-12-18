@@ -11,10 +11,18 @@ import '../widgets/states.dart';
 import 'order_detail_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key, required this.auth, required this.refresh});
+  const DashboardScreen({
+    super.key,
+    required this.auth,
+    required this.refresh,
+    required this.onOpenPendingOrders,
+    required this.onOpenReleasedOrders,
+  });
 
   final AuthController auth;
   final OrdersRefresh refresh;
+  final VoidCallback onOpenPendingOrders;
+  final VoidCallback onOpenReleasedOrders;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -22,11 +30,13 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   late Future<List<PurchaseOrder>> _orders;
+  late Future<int> _releasedCount;
 
   @override
   void initState() {
     super.initState();
     _orders = widget.auth.api.pendingOrders();
+    _releasedCount = widget.auth.api.releasedCount();
     widget.refresh.addListener(_onSharedRefresh);
   }
 
@@ -40,21 +50,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (!mounted || widget.refresh.isSource(this)) return;
     setState(() {
       _orders = widget.auth.api.pendingOrders();
+      _releasedCount = widget.auth.api.releasedCount();
     });
   }
 
-  /// Reloads the dashboard and asks the orders list to reload as well, so one
-  /// refresh action updates both tabs with a single request each.
+  /// Reloads the dashboard and asks the other tabs to reload as well, so one
+  /// refresh action updates every tab with a single request each.
   Future<void> _refresh() async {
-    final future = widget.auth.api.pendingOrders();
+    final orders = widget.auth.api.pendingOrders();
+    final released = widget.auth.api.releasedCount();
     setState(() {
-      _orders = future;
+      _orders = orders;
+      _releasedCount = released;
     });
     widget.refresh.notifyChanged(source: this);
     try {
-      await future;
+      await Future.wait([orders, released]);
     } catch (_) {
-      // The FutureBuilder renders the failure.
+      // The FutureBuilders render the failure.
     }
   }
 
@@ -196,6 +209,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     label: 'Pending orders',
                     value: '${orders.length}',
                     delta: 'Awaiting your decision',
+                    onTap: widget.onOpenPendingOrders,
+                  ),
+                  FutureBuilder<int>(
+                    future: _releasedCount,
+                    builder: (context, snapshot) {
+                      final value = snapshot.hasData
+                          ? '${snapshot.data}'
+                          : snapshot.connectionState == ConnectionState.waiting
+                          ? '…'
+                          : '—';
+                      return KiteStat(
+                        label: 'Released orders',
+                        value: value,
+                        delta: 'Waiting for invoice',
+                        onTap: widget.onOpenReleasedOrders,
+                      );
+                    },
                   ),
                   KiteStat(
                     label: 'Pending value',

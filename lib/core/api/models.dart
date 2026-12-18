@@ -261,3 +261,161 @@ class ItemPurchaseHistory {
     );
   }
 }
+
+/// One released order in the released list.
+///
+/// [approvedOn] is the latest approval round's time in UTC; display code
+/// converts it to Addis Ababa time.
+class ReleasedOrderSummary {
+  const ReleasedOrderSummary({
+    required this.orderNo,
+    required this.vendor,
+    required this.approvedOn,
+    required this.totalAmount,
+  });
+
+  final String orderNo;
+  final String vendor;
+  final DateTime? approvedOn;
+  final double totalAmount;
+
+  factory ReleasedOrderSummary.fromJson(Map<String, dynamic> json) =>
+      ReleasedOrderSummary(
+        orderNo: _asString(json['order_no']).trim(),
+        vendor: _asString(json['vendor']).trim(),
+        approvedOn: DateTime.tryParse(_asString(json['approved_on'])),
+        totalAmount: _asDouble(json['total_amount']),
+      );
+}
+
+/// One approver in a released order's latest approval round.
+class ReleasedApproval {
+  const ReleasedApproval({
+    required this.sequence,
+    required this.approver,
+    required this.status,
+    required this.approvedOn,
+  });
+
+  final int sequence;
+  final String approver;
+  final String status;
+
+  /// Approval time in UTC, or null when NAV did not report one.
+  final DateTime? approvedOn;
+
+  factory ReleasedApproval.fromJson(Map<String, dynamic> json) =>
+      ReleasedApproval(
+        sequence: _asInt(json['sequence']),
+        approver: _asString(json['approver']).trim(),
+        status: _asString(json['status']).trim(),
+        approvedOn: DateTime.tryParse(_asString(json['approved_on'])),
+      );
+}
+
+/// One item line of a released order.
+class ReleasedOrderLine {
+  const ReleasedOrderLine({
+    required this.lineNo,
+    required this.type,
+    required this.itemNo,
+    required this.description,
+    required this.unitOfMeasure,
+    required this.locationCode,
+    required this.quantity,
+    required this.quantityReceived,
+    required this.quantityInvoiced,
+    required this.quantityRemaining,
+    required this.unitCost,
+    required this.amountIncludingVat,
+    required this.invoiceStatus,
+  });
+
+  final int lineNo;
+  final String type;
+  final String itemNo;
+  final String description;
+  final String unitOfMeasure;
+  final String locationCode;
+  final double quantity;
+  final double quantityReceived;
+  final double quantityInvoiced;
+  final double quantityRemaining;
+  final double unitCost;
+  final double amountIncludingVat;
+  final String invoiceStatus;
+
+  factory ReleasedOrderLine.fromJson(Map<String, dynamic> json) =>
+      ReleasedOrderLine(
+        lineNo: _asInt(json['line_no']),
+        type: _asString(json['type']).trim(),
+        itemNo: _asString(json['item_no']).trim(),
+        description: _asString(json['description']),
+        unitOfMeasure: _asString(json['unit_of_measure']).trim(),
+        locationCode: _asString(json['location_code']).trim(),
+        quantity: _asDouble(json['quantity']),
+        quantityReceived: _asDouble(json['quantity_received']),
+        quantityInvoiced: _asDouble(json['quantity_invoiced']),
+        quantityRemaining: _asDouble(json['quantity_remaining']),
+        unitCost: _asDouble(json['unit_cost']),
+        amountIncludingVat: _asDouble(json['amount_including_vat']),
+        invoiceStatus: _asString(json['invoice_status']).trim(),
+      );
+}
+
+/// A released Purchase Order with its approval chain and item lines.
+class ReleasedOrder {
+  const ReleasedOrder({
+    required this.orderNo,
+    required this.vendor,
+    required this.postingDate,
+    required this.status,
+    required this.approvedOn,
+    required this.totalAmount,
+    required this.linesTotal,
+    required this.approvals,
+    required this.lines,
+  });
+
+  final String orderNo;
+  final String vendor;
+  final DateTime? postingDate;
+  final String status;
+
+  /// Latest approval round's completion time in UTC.
+  final DateTime? approvedOn;
+  final double totalAmount;
+  final int linesTotal;
+  final List<ReleasedApproval> approvals;
+  final List<ReleasedOrderLine> lines;
+
+  factory ReleasedOrder.fromJson(Map<String, dynamic> json) {
+    final rawApprovals = json['approvals'];
+    final rawLines = json['lines'];
+    return ReleasedOrder(
+      orderNo: _asString(json['order_no']).trim(),
+      vendor: _asString(json['vendor']).trim(),
+      postingDate: DateTime.tryParse(_asString(json['posting_date'])),
+      status: _asString(json['status']).trim(),
+      approvedOn: DateTime.tryParse(_asString(json['approved_on'])),
+      totalAmount: _asDouble(json['total_amount']),
+      linesTotal: _asInt(json['lines_total']),
+      approvals: rawApprovals is List
+          ? [
+              for (final approval in rawApprovals)
+                if (approval is Map)
+                  ReleasedApproval.fromJson(
+                    Map<String, dynamic>.from(approval),
+                  ),
+            ]
+          : const [],
+      lines: rawLines is List
+          ? [
+              for (final line in rawLines)
+                if (line is Map)
+                  ReleasedOrderLine.fromJson(Map<String, dynamic>.from(line)),
+            ]
+          : const [],
+    );
+  }
+}

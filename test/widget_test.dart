@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'package:abg_purchase_approval/core/api/models.dart';
 import 'package:abg_purchase_approval/core/auth/auth_controller.dart';
 import 'package:abg_purchase_approval/core/auth/token_store.dart';
+import 'package:abg_purchase_approval/core/format.dart';
 import 'package:abg_purchase_approval/core/orders_refresh.dart';
 import 'package:abg_purchase_approval/core/theme/app_theme.dart';
 import 'package:abg_purchase_approval/screens/home_shell.dart';
 import 'package:abg_purchase_approval/screens/login_screen.dart';
 import 'package:abg_purchase_approval/screens/order_detail_screen.dart';
+import 'package:abg_purchase_approval/screens/released_order_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -172,6 +174,102 @@ const _historyPayload = {
     ],
   },
 };
+
+const _releasedCountPayload = {
+  'success': true,
+  'message': 'Released order count retrieved',
+  'data': {'count': 2},
+};
+
+const _releasedOrdersPayload = {
+  'success': true,
+  'message': 'Released Purchase Orders retrieved successfully',
+  'data': {
+    'total': 2,
+    'orders': [
+      {
+        'order_no': '19PO-000392',
+        'vendor': 'Burayu Factory Fuel (Fantu )',
+        'approved_on': '2026-12-15T08:37:19.89Z',
+        'total_amount': 112.08,
+      },
+      {
+        'order_no': '19PO-000387',
+        'vendor': 'ABC Trading',
+        'approved_on': '2026-12-14T13:05:00.5Z',
+        'total_amount': 15400.0,
+      },
+    ],
+  },
+};
+
+const _releasedDetailPayload = {
+  'success': true,
+  'message': 'Released Purchase Order retrieved successfully',
+  'data': {
+    'order_no': '19PO-000392',
+    'vendor': 'Burayu Factory Fuel (Fantu )',
+    'posting_date': '2026-12-15',
+    'status': 'Released',
+    'approved_on': '2026-12-15T08:37:19.89Z',
+    'total_amount': 112.08,
+    'lines_total': 2,
+    'approvals': [
+      {
+        'sequence': 1,
+        'approver': 'supervisour',
+        'status': 'Approved',
+        'approved_on': '2026-12-15T08:31:40.81Z',
+      },
+      {
+        'sequence': 2,
+        'approver': 'ceo',
+        'status': 'Approved',
+        'approved_on': '2026-12-15T08:37:19.89Z',
+      },
+    ],
+    'lines': [
+      {
+        'line_no': 1,
+        'type': 'Item',
+        'item_no': '200007',
+        'description': 'Preform 20.8gm Blue',
+        'unit_of_measure': 'PCS',
+        'location_code': '10-A-RM-W',
+        'quantity': 22,
+        'quantity_received': 0,
+        'quantity_invoiced': 0,
+        'quantity_remaining': 22,
+        'unit_cost': 4.43,
+        'amount_including_vat': 112.08,
+        'invoice_status': 'not_invoiced',
+      },
+      {
+        'line_no': 2,
+        'type': 'Item',
+        'item_no': '200008',
+        'description': 'Preform 20.8gm Red',
+        'unit_of_measure': 'PCS',
+        'location_code': '20-B-SH-1',
+        'quantity': 10,
+        'quantity_received': 8,
+        'quantity_invoiced': 5,
+        'quantity_remaining': 5,
+        'unit_cost': 2.5,
+        'amount_including_vat': 25.0,
+        'invoice_status': 'partially_invoiced',
+      },
+    ],
+  },
+};
+
+http.Response _jsonResponse(Object payload, {int status = 200}) {
+  return http.Response(
+    jsonEncode(payload),
+    status,
+    headers: {'content-type': 'application/json'},
+  );
+}
 
 void main() {
   testWidgets('login shows the company selector, username and password', (
@@ -468,11 +566,13 @@ void main() {
     );
     final client = MockClient((request) async {
       if (request.url.path == '/api/v1/approvals') {
-        return http.Response(
-          jsonEncode(_ordersPayload),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
+        return _jsonResponse(_ordersPayload);
+      }
+      if (request.url.path == '/api/v1/released-orders/count') {
+        return _jsonResponse(_releasedCountPayload);
+      }
+      if (request.url.path == '/api/v1/released-orders') {
+        return _jsonResponse(_releasedOrdersPayload);
       }
       return http.Response(
         jsonEncode({
@@ -840,7 +940,7 @@ void main() {
     expect(refresh.isSource(source), isFalse);
   });
 
-  testWidgets('dashboard refresh reloads both tabs with one request each', (
+  testWidgets('dashboard refresh reloads every tab with one request each', (
     tester,
   ) async {
     final store = _MemoryTokenStore();
@@ -848,14 +948,21 @@ void main() {
       const SessionUser(token: 'token', identity: r'EXAMPLE\jdoe'),
     );
     var orderRequests = 0;
+    var releasedCountRequests = 0;
+    var releasedListRequests = 0;
     final client = MockClient((request) async {
-      if (request.url.path == '/api/v1/approvals') {
+      final path = request.url.path;
+      if (path == '/api/v1/approvals') {
         orderRequests++;
-        return http.Response(
-          jsonEncode(_ordersPayload),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
+        return _jsonResponse(_ordersPayload);
+      }
+      if (path == '/api/v1/released-orders/count') {
+        releasedCountRequests++;
+        return _jsonResponse(_releasedCountPayload);
+      }
+      if (path == '/api/v1/released-orders') {
+        releasedListRequests++;
+        return _jsonResponse(_releasedOrdersPayload);
       }
       return http.Response('{}', 404);
     });
@@ -874,19 +981,24 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // The dashboard and the orders list each load once when the shell opens.
+    // The dashboard loads the pending list and released count, and the two
+    // list tabs load their own lists once when the shell opens.
     expect(orderRequests, 2);
+    expect(releasedCountRequests, 1);
+    expect(releasedListRequests, 1);
     expect(find.byTooltip('Refresh'), findsOneWidget);
     expect(
       find.byTooltip('Refresh', skipOffstage: false),
-      findsNWidgets(2),
+      findsNWidgets(3),
     );
 
     await tester.tap(find.byTooltip('Refresh'));
     await tester.pumpAndSettle();
 
-    // One tap reloads the dashboard and the orders list, with no duplicates.
+    // One tap reloads every tab, with no duplicates.
     expect(orderRequests, 4);
+    expect(releasedCountRequests, 2);
+    expect(releasedListRequests, 2);
     expect(find.text('Overview'), findsOneWidget);
   });
 
@@ -898,18 +1010,25 @@ void main() {
       const SessionUser(token: 'token', identity: r'EXAMPLE\jdoe'),
     );
     var orderRequests = 0;
+    var releasedCountRequests = 0;
+    var releasedListRequests = 0;
     final client = MockClient((request) async {
-      if (request.url.path == '/api/v1/approvals') {
+      final path = request.url.path;
+      if (path == '/api/v1/approvals') {
         orderRequests++;
-        return http.Response(
-          jsonEncode({
-            'success': true,
-            'message': 'ok',
-            'data': {'total': 0, 'orders': []},
-          }),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
+        return _jsonResponse({
+          'success': true,
+          'message': 'ok',
+          'data': {'total': 0, 'orders': []},
+        });
+      }
+      if (path == '/api/v1/released-orders/count') {
+        releasedCountRequests++;
+        return _jsonResponse(_releasedCountPayload);
+      }
+      if (path == '/api/v1/released-orders') {
+        releasedListRequests++;
+        return _jsonResponse(_releasedOrdersPayload);
       }
       return http.Response('{}', 404);
     });
@@ -929,15 +1048,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(orderRequests, 2);
+    expect(releasedCountRequests, 1);
+    expect(releasedListRequests, 1);
     expect(find.byType(RefreshIndicator), findsOneWidget);
     expect(
       find.byType(RefreshIndicator, skipOffstage: false),
-      findsNWidgets(2),
+      findsNWidgets(3),
     );
     expect(find.byTooltip('Refresh'), findsOneWidget);
     expect(
       find.byTooltip('Refresh', skipOffstage: false),
-      findsNWidgets(2),
+      findsNWidgets(3),
     );
     expect(find.text('No pending orders'), findsWidgets);
 
@@ -950,7 +1071,343 @@ void main() {
     await tester.fling(dashboardList, const Offset(0, 320), 1000);
     await tester.pumpAndSettle();
 
-    // The dashboard and the orders list both reloaded.
+    // The dashboard and both list tabs reloaded.
     expect(orderRequests, 4);
+    expect(releasedCountRequests, 2);
+    expect(releasedListRequests, 2);
+  });
+
+  testWidgets('dashboard tiles open the pending and released tabs', (
+    tester,
+  ) async {
+    final store = _MemoryTokenStore();
+    await store.write(
+      const SessionUser(token: 'token', identity: r'EXAMPLE\jdoe'),
+    );
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/api/v1/approvals') {
+        return _jsonResponse(_ordersPayload);
+      }
+      if (path == '/api/v1/released-orders/count') {
+        return _jsonResponse(_releasedCountPayload);
+      }
+      if (path == '/api/v1/released-orders') {
+        return _jsonResponse(_releasedOrdersPayload);
+      }
+      return http.Response('{}', 404);
+    });
+    final auth = AuthController(
+      baseUrl: 'http://test',
+      store: store,
+      httpClient: client,
+    );
+    await auth.restore();
+
+    await tester.pumpWidget(
+      ShadApp(
+        theme: AbgTheme.light(),
+        home: HomeShell(auth: auth, onToggleTheme: (_) {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final tiles = tester.widgetList<KiteStat>(find.byType(KiteStat)).toList();
+    expect(
+      tiles.map((tile) => tile.label),
+      ['Pending orders', 'Released orders', 'Pending value', 'Largest order'],
+    );
+    expect(tiles[0].value, '2');
+    expect(tiles[1].value, '2');
+    expect(tiles[0].onTap, isNotNull);
+    expect(tiles[1].onTap, isNotNull);
+
+    // The Released orders tile opens the third tab.
+    await tester.tap(find.text('Released orders'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('19PO-000392'), findsOneWidget);
+    expect(find.text('Burayu Factory Fuel (Fantu )'), findsOneWidget);
+    expect(find.text('15 Dec 2026, 11:37'), findsOneWidget);
+    expect(find.text('14 Dec 2026, 16:05'), findsOneWidget);
+    expect(find.text('112.08 ETB'), findsOneWidget);
+    expect(find.text('Released'), findsNWidgets(2));
+
+    // Back to the dashboard, then open the Pending Orders tab from its tile.
+    await tester.tap(find.text('Dashboard'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Pending orders'));
+    await tester.tap(find.text('Pending orders'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('PO-1001'), findsOneWidget);
+    expect(find.text('PO-1002'), findsOneWidget);
+    expect(find.text('Pending Orders'), findsWidgets);
+  });
+
+  test('released order detail parses the header, approvals and lines', () {
+    final order = ReleasedOrder.fromJson(
+      Map<String, dynamic>.from(_releasedDetailPayload['data'] as Map),
+    );
+
+    expect(order.orderNo, '19PO-000392');
+    expect(order.vendor, 'Burayu Factory Fuel (Fantu )');
+    expect(order.postingDate, DateTime(2026, 12, 15));
+    expect(order.status, 'Released');
+    expect(order.approvedOn, DateTime.utc(2026, 12, 15, 8, 37, 19, 890));
+    expect(order.totalAmount, 112.08);
+    expect(order.linesTotal, 2);
+    expect(order.approvals, hasLength(2));
+    expect(order.approvals.first.sequence, 1);
+    expect(order.approvals.first.approver, 'supervisour');
+    expect(order.approvals.first.status, 'Approved');
+    expect(
+      order.approvals.first.approvedOn,
+      DateTime.utc(2026, 12, 15, 8, 31, 40, 810),
+    );
+    expect(order.lines, hasLength(2));
+    expect(order.lines.first.lineNo, 1);
+    expect(order.lines.first.description, 'Preform 20.8gm Blue');
+    expect(order.lines.first.quantity, 22);
+    expect(order.lines.first.quantityReceived, 0);
+    expect(order.lines.first.quantityInvoiced, 0);
+    expect(order.lines.first.unitCost, 4.43);
+    expect(order.lines.first.amountIncludingVat, 112.08);
+    expect(order.lines.last.quantityReceived, 8);
+    expect(order.lines.last.quantityInvoiced, 5);
+    expect(order.lines.last.unitCost, 2.5);
+
+    final summary = ReleasedOrderSummary.fromJson(
+      Map<String, dynamic>.from(
+        ((_releasedOrdersPayload['data'] as Map)['orders'] as List).first
+            as Map,
+      ),
+    );
+    expect(summary.orderNo, '19PO-000392');
+    expect(summary.vendor, 'Burayu Factory Fuel (Fantu )');
+    expect(summary.approvedOn, DateTime.utc(2026, 12, 15, 8, 37, 19, 890));
+    expect(summary.totalAmount, 112.08);
+  });
+
+  test('approved timestamps display in Addis Ababa time', () {
+    expect(
+      formatDateTime(DateTime.utc(2026, 12, 15, 8, 37, 19)),
+      '15 Dec 2026, 11:37',
+    );
+    expect(
+      formatDateTime(DateTime.utc(2026, 12, 14, 21, 5)),
+      '15 Dec 2026, 00:05',
+    );
+    expect(formatDateTime(null), '—');
+    expect(formatDate(null), '—');
+  });
+
+  testWidgets(
+    'released order detail shows read-only header, approvers and item columns',
+    (tester) async {
+      final store = _MemoryTokenStore();
+      await store.write(
+        const SessionUser(token: 'token', identity: r'EXAMPLE\jdoe'),
+      );
+      final requested = <String>[];
+      final client = MockClient((request) async {
+        requested.add(request.url.path);
+        if (request.url.path ==
+            '/api/v1/released-orders/19PO-000392') {
+          return _jsonResponse(_releasedDetailPayload);
+        }
+        return _jsonResponse({
+          'success': false,
+          'message': 'Not found',
+          'error_code': 'ORDER_NOT_FOUND',
+        }, status: 404);
+      });
+      final auth = AuthController(
+        baseUrl: 'http://test',
+        store: store,
+        httpClient: client,
+      );
+      await auth.restore();
+
+      await tester.pumpWidget(
+        ShadApp(
+          theme: AbgTheme.light(),
+          home: ReleasedOrderDetailScreen(
+            auth: auth,
+            orderNo: '19PO-000392',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(requested, ['/api/v1/released-orders/19PO-000392']);
+
+      // Top bar: back, order number and the green Released badge.
+      expect(find.text('Order 19PO-000392'), findsOneWidget);
+      expect(find.text('Pending'), findsNothing);
+      final badge = tester.widget<KiteBadge>(
+        find.widgetWithText(KiteBadge, 'Released'),
+      );
+      expect(badge.tone, KiteTone.success);
+      expect(find.byTooltip('Back'), findsOneWidget);
+
+      // Header: vendor and the 2x2 summary grid.
+      expect(find.text('Burayu Factory Fuel (Fantu )'), findsOneWidget);
+      expect(find.text('2 lines'), findsOneWidget);
+      expect(find.text('Order number'), findsOneWidget);
+      expect(find.text('19PO-000392'), findsOneWidget);
+      expect(find.text('Posting date'), findsOneWidget);
+      expect(find.text('15 Dec 2026'), findsOneWidget);
+      expect(find.text('Total amount'), findsOneWidget);
+      expect(find.text('112.08 ETB'), findsNWidgets(2));
+      expect(find.text('Approved on'), findsOneWidget);
+      expect(find.text('15 Dec 2026, 11:37'), findsNWidgets(2));
+
+      // Approved by section: every approver with their own timestamp.
+      expect(find.text('Approved by'), findsOneWidget);
+      expect(find.text('Approval workflow'), findsNothing);
+      expect(find.textContaining('Requested by'), findsNothing);
+      expect(find.text('supervisour'), findsOneWidget);
+      expect(find.text('ceo'), findsOneWidget);
+      expect(find.text('15 Dec 2026, 11:31'), findsOneWidget);
+      expect(find.text('Approved'), findsNWidgets(2));
+
+      // Item blocks: 3 equal quantity columns and 2 amount columns.
+      expect(find.text('Item'), findsNWidgets(2));
+      expect(find.text('Location'), findsNWidgets(2));
+      expect(find.text('Qty'), findsNWidgets(2));
+      expect(find.text('Qty received'), findsNWidgets(2));
+      expect(find.text('Qty invoiced'), findsNWidgets(2));
+      expect(find.text('Unit cost'), findsNWidgets(2));
+      expect(find.text('Amount incl. VAT'), findsNWidgets(2));
+      expect(find.text('Preform 20.8gm Blue'), findsOneWidget);
+      expect(find.text('Preform 20.8gm Red'), findsOneWidget);
+      expect(find.text('10-A-RM-W'), findsOneWidget);
+      expect(find.text('20-B-SH-1'), findsOneWidget);
+      expect(find.text('22'), findsOneWidget);
+      expect(find.text('0'), findsNWidgets(2));
+      expect(find.text('10'), findsOneWidget);
+      expect(find.text('8'), findsOneWidget);
+      expect(find.text('5'), findsOneWidget);
+      expect(find.text('4.43 ETB'), findsOneWidget);
+      expect(find.text('2.50 ETB'), findsOneWidget);
+      expect(find.text('25.00 ETB'), findsOneWidget);
+
+      // Read-only: no last purchase info and no approve/reject actions.
+      expect(find.text('Last Purchase Information'), findsNothing);
+      expect(find.text('Current unit price'), findsNothing);
+      expect(find.text('Approve'), findsNothing);
+      expect(find.text('Reject'), findsNothing);
+    },
+  );
+
+  testWidgets('released order detail shows NAV errors and retries', (
+    tester,
+  ) async {
+    final store = _MemoryTokenStore();
+    await store.write(
+      const SessionUser(token: 'token', identity: r'EXAMPLE\jdoe'),
+    );
+    var requests = 0;
+    final client = MockClient((request) async {
+      requests++;
+      if (requests == 1) {
+        return _jsonResponse({
+          'success': false,
+          'message': 'Purchase Order not found or not authorized',
+          'error_code': 'ORDER_NOT_FOUND',
+        }, status: 404);
+      }
+      return _jsonResponse(_releasedDetailPayload);
+    });
+    final auth = AuthController(
+      baseUrl: 'http://test',
+      store: store,
+      httpClient: client,
+    );
+    await auth.restore();
+
+    await tester.pumpWidget(
+      ShadApp(
+        theme: AbgTheme.light(),
+        home: ReleasedOrderDetailScreen(auth: auth, orderNo: '19PO-000392'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Order 19PO-000392'), findsOneWidget);
+    expect(
+      find.text('Purchase Order not found or not authorized'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+
+    expect(requests, 2);
+    expect(
+      find.text('Purchase Order not found or not authorized'),
+      findsNothing,
+    );
+    expect(find.text('Preform 20.8gm Blue'), findsOneWidget);
+  });
+
+  testWidgets('released tab shows an empty state when nothing awaits invoice', (
+    tester,
+  ) async {
+    final store = _MemoryTokenStore();
+    await store.write(
+      const SessionUser(token: 'token', identity: r'EXAMPLE\jdoe'),
+    );
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/api/v1/approvals') {
+        return _jsonResponse({
+          'success': true,
+          'message': 'ok',
+          'data': {'total': 0, 'orders': []},
+        });
+      }
+      if (path == '/api/v1/released-orders/count') {
+        return _jsonResponse({
+          'success': true,
+          'message': 'Released order count retrieved',
+          'data': {'count': 0},
+        });
+      }
+      if (path == '/api/v1/released-orders') {
+        return _jsonResponse({
+          'success': true,
+          'message': 'No released Purchase Orders',
+          'data': {'total': 0, 'orders': []},
+        });
+      }
+      return http.Response('{}', 404);
+    });
+    final auth = AuthController(
+      baseUrl: 'http://test',
+      store: store,
+      httpClient: client,
+    );
+    await auth.restore();
+
+    await tester.pumpWidget(
+      ShadApp(
+        theme: AbgTheme.light(),
+        home: HomeShell(auth: auth, onToggleTheme: (_) {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Released Orders'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No pending orders'), findsNothing);
+    expect(find.text('No released orders'), findsOneWidget);
+    expect(
+      find.text('There are no released Purchase Orders waiting for invoice.'),
+      findsOneWidget,
+    );
+    expect(find.text('Nothing is waiting for invoice.'), findsOneWidget);
   });
 }
