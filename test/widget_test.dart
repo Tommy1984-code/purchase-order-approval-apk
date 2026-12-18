@@ -10,6 +10,7 @@ import 'package:abg_purchase_approval/screens/home_shell.dart';
 import 'package:abg_purchase_approval/screens/login_screen.dart';
 import 'package:abg_purchase_approval/screens/order_detail_screen.dart';
 import 'package:abg_purchase_approval/screens/released_order_detail_screen.dart';
+import 'package:abg_purchase_approval/widgets/states.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -151,11 +152,7 @@ const _purchaseHistoryPayload = {
 const _noPurchaseHistoryPayload = {
   'success': true,
   'message': 'No previous purchase history',
-  'data': {
-    'order_no': 'PO-1001',
-    'line_index': 2,
-    'previous_purchase': null,
-  },
+  'data': {'order_no': 'PO-1001', 'line_index': 2, 'previous_purchase': null},
 };
 
 const _historyPayload = {
@@ -780,8 +777,14 @@ void main() {
     expect(find.text('18'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
 
-    expect(requested, contains('/api/v1/approvals/PO-1001/lines/1/last-purchase'));
-    expect(requested, contains('/api/v1/approvals/PO-1001/lines/2/last-purchase'));
+    expect(
+      requested,
+      contains('/api/v1/approvals/PO-1001/lines/1/last-purchase'),
+    );
+    expect(
+      requested,
+      contains('/api/v1/approvals/PO-1001/lines/2/last-purchase'),
+    );
 
     // The two new unit prices are shown on every item.
     expect(find.text('Current unit price'), findsNWidgets(2));
@@ -987,10 +990,7 @@ void main() {
     expect(releasedCountRequests, 1);
     expect(releasedListRequests, 1);
     expect(find.byTooltip('Refresh'), findsOneWidget);
-    expect(
-      find.byTooltip('Refresh', skipOffstage: false),
-      findsNWidgets(3),
-    );
+    expect(find.byTooltip('Refresh', skipOffstage: false), findsNWidgets(3));
 
     await tester.tap(find.byTooltip('Refresh'));
     await tester.pumpAndSettle();
@@ -1056,11 +1056,20 @@ void main() {
       findsNWidgets(3),
     );
     expect(find.byTooltip('Refresh'), findsOneWidget);
-    expect(
-      find.byTooltip('Refresh', skipOffstage: false),
-      findsNWidgets(3),
-    );
-    expect(find.text('No pending orders'), findsWidgets);
+    expect(find.byTooltip('Refresh', skipOffstage: false), findsNWidgets(3));
+    // With no pending orders the dashboard still shows the count tiles and
+    // drops the pending-only value, largest order and latest list.
+    final tiles = tester.widgetList<KiteStat>(find.byType(KiteStat)).toList();
+    expect(tiles.map((tile) => tile.label), [
+      'Pending orders',
+      'Released orders',
+    ]);
+    expect(tiles[0].value, '0');
+    expect(tiles[1].value, '2');
+    expect(find.text('Pending value'), findsNothing);
+    expect(find.text('Largest order'), findsNothing);
+    expect(find.text('Latest pending orders'), findsNothing);
+    expect(find.text('No pending orders'), findsNothing);
 
     final dashboardList = find.descendant(
       of: find.byType(RefreshIndicator).first,
@@ -1076,6 +1085,68 @@ void main() {
     expect(releasedCountRequests, 2);
     expect(releasedListRequests, 2);
   });
+
+  testWidgets(
+    'dashboard shows zero counts when nothing is pending or released',
+    (tester) async {
+      final store = _MemoryTokenStore();
+      await store.write(
+        const SessionUser(token: 'token', identity: r'EXAMPLE\jdoe'),
+      );
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (path == '/api/v1/approvals') {
+          return _jsonResponse({
+            'success': true,
+            'message': 'ok',
+            'data': {'total': 0, 'orders': []},
+          });
+        }
+        if (path == '/api/v1/released-orders/count') {
+          return _jsonResponse({
+            'success': true,
+            'message': 'Released order count retrieved',
+            'data': {'count': 0},
+          });
+        }
+        if (path == '/api/v1/released-orders') {
+          return _jsonResponse({
+            'success': true,
+            'message': 'No released Purchase Orders',
+            'data': {'total': 0, 'orders': []},
+          });
+        }
+        return http.Response('{}', 404);
+      });
+      final auth = AuthController(
+        baseUrl: 'http://test',
+        store: store,
+        httpClient: client,
+      );
+      await auth.restore();
+
+      await tester.pumpWidget(
+        ShadApp(
+          theme: AbgTheme.light(),
+          home: HomeShell(auth: auth, onToggleTheme: (_) {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final tiles = tester.widgetList<KiteStat>(find.byType(KiteStat)).toList();
+      expect(tiles.map((tile) => tile.label), [
+        'Pending orders',
+        'Released orders',
+      ]);
+      expect(tiles[0].value, '0');
+      expect(tiles[1].value, '0');
+      expect(find.text('Pending value'), findsNothing);
+      expect(find.text('Largest order'), findsNothing);
+      expect(find.text('Latest pending orders'), findsNothing);
+      expect(find.text('No pending orders'), findsNothing);
+      expect(find.byType(ErrorView), findsNothing);
+    },
+  );
 
   testWidgets('dashboard tiles open the pending and released tabs', (
     tester,
@@ -1113,10 +1184,12 @@ void main() {
     await tester.pumpAndSettle();
 
     final tiles = tester.widgetList<KiteStat>(find.byType(KiteStat)).toList();
-    expect(
-      tiles.map((tile) => tile.label),
-      ['Pending orders', 'Released orders', 'Pending value', 'Largest order'],
-    );
+    expect(tiles.map((tile) => tile.label), [
+      'Pending orders',
+      'Released orders',
+      'Pending value',
+      'Largest order',
+    ]);
     expect(tiles[0].value, '2');
     expect(tiles[1].value, '2');
     expect(tiles[0].onTap, isNotNull);
@@ -1212,8 +1285,7 @@ void main() {
       final requested = <String>[];
       final client = MockClient((request) async {
         requested.add(request.url.path);
-        if (request.url.path ==
-            '/api/v1/released-orders/19PO-000392') {
+        if (request.url.path == '/api/v1/released-orders/19PO-000392') {
           return _jsonResponse(_releasedDetailPayload);
         }
         return _jsonResponse({
@@ -1232,10 +1304,7 @@ void main() {
       await tester.pumpWidget(
         ShadApp(
           theme: AbgTheme.light(),
-          home: ReleasedOrderDetailScreen(
-            auth: auth,
-            orderNo: '19PO-000392',
-          ),
+          home: ReleasedOrderDetailScreen(auth: auth, orderNo: '19PO-000392'),
         ),
       );
       await tester.pumpAndSettle();

@@ -135,17 +135,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   );
                 }
                 final orders = snapshot.data ?? const <PurchaseOrder>[];
-                if (orders.isEmpty) {
-                  return _scrollable(
-                    const EmptyView(
-                      title: 'No pending orders',
-                      message:
-                          'There are no Purchase Orders waiting for your '
-                          'approval.',
-                      icon: Icons.task_alt,
-                    ),
-                  );
-                }
                 return _scrollable(
                   _content(context, orders, horizontal, mobile),
                 );
@@ -180,15 +169,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     bool mobile,
   ) {
     final text = KiteText.of(context);
+    final hasPending = orders.isNotEmpty;
 
     final total = orders.fold<double>(
       0,
       (sum, order) => sum + order.totalAmount,
     );
     final lines = orders.fold<int>(0, (sum, order) => sum + order.lineCount);
-    final largest = orders.reduce(
-      (a, b) => a.totalAmount >= b.totalAmount ? a : b,
-    );
+    final largest = hasPending
+        ? orders.reduce((a, b) => a.totalAmount >= b.totalAmount ? a : b)
+        : null;
+    final largestLabel = largest == null
+        ? ''
+        : largest.vendor.isEmpty
+        ? largest.orderNo
+        : largest.vendor;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -208,58 +203,63 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   KiteStat(
                     label: 'Pending orders',
                     value: '${orders.length}',
-                    delta: 'Awaiting your decision',
+                    delta: hasPending ? 'Awaiting your decision' : null,
                     onTap: widget.onOpenPendingOrders,
                   ),
                   FutureBuilder<int>(
                     future: _releasedCount,
                     builder: (context, snapshot) {
+                      final count = snapshot.data;
                       final value = snapshot.hasData
-                          ? '${snapshot.data}'
+                          ? '$count'
                           : snapshot.connectionState == ConnectionState.waiting
                           ? '…'
                           : '—';
                       return KiteStat(
                         label: 'Released orders',
                         value: value,
-                        delta: 'Waiting for invoice',
+                        delta: count != null && count > 0
+                            ? 'Waiting for invoice'
+                            : null,
                         onTap: widget.onOpenReleasedOrders,
                       );
                     },
                   ),
-                  KiteStat(
-                    label: 'Pending value',
-                    value: formatCompactAmount(total),
-                    delta: '$lines order lines',
-                  ),
-                  KiteStat(
-                    label: 'Largest order',
-                    value: formatCompactAmount(largest.totalAmount),
-                    delta: largest.vendor.isEmpty
-                        ? largest.orderNo
-                        : largest.vendor,
-                  ),
+                  if (hasPending) ...[
+                    KiteStat(
+                      label: 'Pending value',
+                      value: formatCompactAmount(total),
+                      delta: '$lines order lines',
+                    ),
+                    KiteStat(
+                      label: 'Largest order',
+                      value: formatCompactAmount(largest?.totalAmount ?? 0),
+                      delta: largestLabel,
+                    ),
+                  ],
                 ],
               ),
-              const SizedBox(height: KiteSpace.xl),
-              KiteCard(
-                title: 'Latest pending orders',
-                trailing: Text(
-                  '${orders.length} total',
-                  style: text.muted.copyWith(fontSize: 12),
-                ),
-                child: Column(
-                  children: [
-                    for (var i = 0; i < orders.length && i < 6; i++) ...[
-                      if (i > 0) const SizedBox(height: KiteSpace.sm),
-                      OrderCard(
-                        order: orders[i],
-                        onTap: () => _open(orders[i].orderNo),
-                      ),
+              if (hasPending) ...[
+                const SizedBox(height: KiteSpace.xl),
+                KiteCard(
+                  title: 'Latest pending orders',
+                  trailing: Text(
+                    '${orders.length} total',
+                    style: text.muted.copyWith(fontSize: 12),
+                  ),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < orders.length && i < 6; i++) ...[
+                        if (i > 0) const SizedBox(height: KiteSpace.sm),
+                        OrderCard(
+                          order: orders[i],
+                          onTap: () => _open(orders[i].orderNo),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
