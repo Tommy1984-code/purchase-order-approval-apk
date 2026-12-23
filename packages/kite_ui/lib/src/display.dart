@@ -31,12 +31,13 @@ class KiteAvatar extends StatelessWidget {
     return ShadAvatar(
       (src != null && src!.isNotEmpty) ? src : null,
       size: Size.square(size),
-      backgroundColor: c.muted,
+      backgroundColor: c.infoSoft,
       placeholder: Text(
         _initials,
         style: t.small.copyWith(
           fontSize: size * 0.36,
-          color: c.mutedForeground,
+          fontWeight: FontWeight.w700,
+          color: c.primary,
         ),
       ),
     );

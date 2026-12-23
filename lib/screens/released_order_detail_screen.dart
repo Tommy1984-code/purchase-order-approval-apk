@@ -101,19 +101,44 @@ class _ReleasedOrderDetailScreenState extends State<ReleasedOrderDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            order.vendor.isEmpty
-                                ? 'Unknown vendor'
-                                : order.vendor,
-                            style: text.h4,
+                        Container(
+                          width: 46,
+                          height: 46,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: KiteColors.of(context).successSoft,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            Icons.verified_rounded,
+                            size: 23,
+                            color: KiteColors.of(context).success,
                           ),
                         ),
-                        KiteBadge(
-                          '${order.linesTotal} '
-                          '${order.linesTotal == 1 ? 'line' : 'lines'}',
-                          tone: KiteTone.info,
+                        const SizedBox(width: KiteSpace.md),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              order.vendor.isEmpty
+                                  ? 'Unknown vendor'
+                                  : order.vendor,
+                              style: text.h4.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: KiteSpace.sm),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: KiteBadge(
+                            '${order.linesTotal} '
+                            '${order.linesTotal == 1 ? 'line' : 'lines'}',
+                            tone: KiteTone.info,
+                          ),
                         ),
                       ],
                     ),
@@ -231,16 +256,25 @@ class _ApprovedBy extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    width: 22,
+                  Container(
+                    width: 24,
+                    height: 24,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.successSoft,
+                      shape: BoxShape.circle,
+                    ),
                     child: Text(
                       '${approval.sequence}',
-                      style: text.muted.copyWith(
-                        fontSize: 12,
+                      style: text.small.copyWith(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: colors.success,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
+                  const SizedBox(width: KiteSpace.sm),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -249,7 +283,10 @@ class _ApprovedBy extends StatelessWidget {
                           approval.approver.isEmpty
                               ? '—'
                               : approval.approver,
-                          style: text.small,
+                          style: text.small.copyWith(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                          ),
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 2),
@@ -295,10 +332,7 @@ class _ReleasedItemBlock extends StatelessWidget {
       decoration: showDivider
           ? BoxDecoration(
               border: Border(
-                bottom: BorderSide(
-                  color: colors.mutedForeground.withValues(alpha: 0.55),
-                  width: 2,
-                ),
+                bottom: BorderSide(color: colors.border, width: 2),
               ),
             )
           : null,

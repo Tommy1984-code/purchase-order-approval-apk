@@ -14,9 +14,9 @@ abstract final class KiteSpace {
 }
 
 abstract final class KiteRadius {
-  static const Radius sm = Radius.circular(6);
-  static const Radius md = Radius.circular(8);
-  static const Radius lg = Radius.circular(12);
+  static const Radius sm = Radius.circular(10);
+  static const Radius md = Radius.circular(12);
+  static const Radius lg = Radius.circular(18);
 
   static const BorderRadius allSm = BorderRadius.all(sm);
   static const BorderRadius allMd = BorderRadius.all(md);
@@ -61,6 +61,20 @@ extension type KiteColors._(ShadColorScheme _cs) {
   Color get accent => _cs.accent;
   Color get destructive => _cs.destructive;
   Color get ring => _cs.ring;
+
+  /// Semantic tones. Themes can override them through `custom`; the fallbacks
+  /// keep standalone uses (tests, previews) legible.
+  Color get success => _cs.custom['success'] ?? const Color(0xFF047857);
+  Color get warning => _cs.custom['warning'] ?? const Color(0xFFB45309);
+  Color get info => _cs.custom['info'] ?? const Color(0xFF0F766E);
+  Color get successSoft =>
+      _cs.custom['successSoft'] ?? const Color(0xFFD9F5EA);
+  Color get warningSoft =>
+      _cs.custom['warningSoft'] ?? const Color(0xFFFDF1D7);
+  Color get dangerSoft =>
+      _cs.custom['dangerSoft'] ?? const Color(0xFFFDE8E8);
+  Color get infoSoft => _cs.custom['infoSoft'] ?? const Color(0xFFE6FFFB);
+  Color get shadow => _cs.custom['shadow'] ?? const Color(0x1A0F766E);
 }
 
 /// Text facade, same reasoning as [KiteColors].

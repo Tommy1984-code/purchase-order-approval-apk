@@ -22,24 +22,64 @@ class KiteAlert extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = KiteColors.of(context);
+    final t = KiteText.of(context);
     final fallback = switch (tone) {
       KiteTone.success => Icons.check_circle_outline,
       KiteTone.warning => Icons.warning_amber_outlined,
       KiteTone.danger => Icons.error_outline,
       _ => Icons.info_outline,
     };
-    final child = tone == KiteTone.danger
-        ? ShadAlert.destructive(
-            icon: Icon(icon ?? fallback, size: 16),
-            title: Text(title),
-            description: description == null ? null : Text(description!),
-          )
-        : ShadAlert(
-            icon: Icon(icon ?? fallback, size: 16),
-            title: Text(title),
-            description: description == null ? null : Text(description!),
-          );
-    return child;
+    final (bg, fg) = switch (tone) {
+      KiteTone.success => (c.successSoft, c.success),
+      KiteTone.warning => (c.warningSoft, c.warning),
+      KiteTone.danger => (c.dangerSoft, c.destructive),
+      KiteTone.neutral => (c.muted, c.mutedForeground),
+      KiteTone.info => (c.infoSoft, c.info),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: fg.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon ?? fallback, size: 17, color: fg),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: t.small.copyWith(
+                    color: c.foreground,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (description != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    description!,
+                    style: t.muted.copyWith(
+                      color: c.mutedForeground,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

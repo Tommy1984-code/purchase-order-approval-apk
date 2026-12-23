@@ -5,9 +5,11 @@ import 'package:kite_ui/shadcn.dart';
 
 import 'core/auth/auth_controller.dart';
 import 'core/config.dart';
+import 'core/theme/abg_palette.dart';
 import 'core/theme/app_theme.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
+import 'widgets/brand.dart';
 
 class AbgApp extends StatefulWidget {
   const AbgApp({super.key, required this.auth});
@@ -68,26 +70,40 @@ class _SplashScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KiteColors.of(context);
+    final palette = AbgColors.of(context);
     final text = KiteText.of(context);
     return Scaffold(
-      backgroundColor: colors.background,
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.change_history, size: 42, color: colors.primary),
-            const SizedBox(height: KiteSpace.md),
-            Text(AppConfig.appName, style: text.h4),
-            const SizedBox(height: KiteSpace.xl),
-            SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: colors.primary,
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [palette.pageTop, palette.pageBottom],
+          ),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const AbgLogo(size: 76),
+              const SizedBox(height: KiteSpace.xl),
+              Text(
+                AppConfig.appName,
+                style: text.h4.copyWith(fontWeight: FontWeight.w700),
               ),
-            ),
-          ],
+              const SizedBox(height: KiteSpace.sm),
+              Text('Secure purchase order approval', style: text.muted),
+              const SizedBox(height: KiteSpace.xxl),
+              SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  color: colors.primary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

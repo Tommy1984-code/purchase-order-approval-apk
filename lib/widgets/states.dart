@@ -15,10 +15,10 @@ class LoadingView extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           SizedBox(
-            width: 22,
-            height: 22,
+            width: 24,
+            height: 24,
             child: CircularProgressIndicator(
-              strokeWidth: 2,
+              strokeWidth: 2.4,
               color: colors.primary,
             ),
           ),
@@ -56,11 +56,20 @@ class EmptyView extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 34, color: colors.mutedForeground),
+              Container(
+                width: 72,
+                height: 72,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: colors.infoSoft,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 32, color: colors.primary),
+              ),
               const SizedBox(height: KiteSpace.lg),
               Text(
                 title,
-                style: text.h4,
+                style: text.h4.copyWith(fontWeight: FontWeight.w700),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: KiteSpace.sm),
@@ -95,15 +104,24 @@ class ErrorView extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.error_outline,
-                size: 34,
-                color: colors.destructive,
+              Container(
+                width: 72,
+                height: 72,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: colors.dangerSoft,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.wifi_off_rounded,
+                  size: 32,
+                  color: colors.destructive,
+                ),
               ),
               const SizedBox(height: KiteSpace.lg),
               Text(
                 'Something went wrong',
-                style: text.h4,
+                style: text.h4.copyWith(fontWeight: FontWeight.w700),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: KiteSpace.sm),
@@ -116,6 +134,7 @@ class ErrorView extends StatelessWidget {
                 const SizedBox(height: KiteSpace.xl),
                 KiteButton.outline(
                   onPressed: onRetry,
+                  leading: const Icon(Icons.refresh_rounded, size: 16),
                   child: const Text('Try again'),
                 ),
               ],

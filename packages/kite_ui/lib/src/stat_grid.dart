@@ -17,7 +17,7 @@ class KiteStatGrid extends StatelessWidget {
   const KiteStatGrid({
     super.key,
     required this.children,
-    this.height = 200,
+    this.height = 180,
     this.spacing = KiteSpace.lg,
     this.minTileWidth = 220,
   });

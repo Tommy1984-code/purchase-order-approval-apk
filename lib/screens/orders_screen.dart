@@ -6,6 +6,7 @@ import '../core/api/models.dart';
 import '../core/auth/auth_controller.dart';
 import '../core/orders_refresh.dart';
 import '../widgets/order_card.dart';
+import '../widgets/soft_icon_button.dart';
 import '../widgets/states.dart';
 import 'order_detail_screen.dart';
 
@@ -98,7 +99,6 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   Widget _list(BuildContext context, List<PurchaseOrder> orders) {
-    final colors = KiteColors.of(context);
     final text = KiteText.of(context);
     final mobile = KiteBreak.isMobile(context);
     final horizontal = mobile ? KiteSpace.lg : KiteSpace.xl;
@@ -111,7 +111,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Pending Orders', style: text.h3),
+                Text(
+                  'Pending Orders',
+                  style: text.h3.copyWith(fontWeight: FontWeight.w700),
+                ),
                 const SizedBox(height: 2),
                 Text(
                   orders.isEmpty
@@ -124,11 +127,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
               ],
             ),
           ),
-          IconButton(
+          SoftIconButton(
+            icon: Icons.refresh_rounded,
             tooltip: 'Refresh',
             onPressed: _refresh,
-            color: colors.mutedForeground,
-            icon: const Icon(Icons.refresh),
           ),
         ],
       ),
@@ -175,7 +177,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 KiteSpace.xl,
               ),
               itemCount: orders.length,
-              separatorBuilder: (_, _) => const SizedBox(height: KiteSpace.sm),
+              separatorBuilder: (_, _) => const SizedBox(height: KiteSpace.md),
               itemBuilder: (context, index) {
                 final order = orders[index];
                 return OrderCard(

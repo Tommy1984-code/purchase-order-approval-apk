@@ -15,6 +15,12 @@ class KiteButton extends StatelessWidget {
     this.trailing,
     this.expands = false,
     this.enabled = true,
+    this.backgroundColor,
+    this.hoverBackgroundColor,
+    this.pressedBackgroundColor,
+    this.foregroundColor,
+    this.gradient,
+    this.shadows,
   });
 
   const KiteButton.secondary({
@@ -25,7 +31,13 @@ class KiteButton extends StatelessWidget {
     this.trailing,
     this.expands = false,
     this.enabled = true,
-  }) : variant = KiteButtonVariant.secondary;
+  }) : variant = KiteButtonVariant.secondary,
+       backgroundColor = null,
+       hoverBackgroundColor = null,
+       pressedBackgroundColor = null,
+       foregroundColor = null,
+       gradient = null,
+       shadows = null;
 
   const KiteButton.outline({
     super.key,
@@ -35,7 +47,13 @@ class KiteButton extends StatelessWidget {
     this.trailing,
     this.expands = false,
     this.enabled = true,
-  }) : variant = KiteButtonVariant.outline;
+    this.foregroundColor,
+    this.hoverBackgroundColor,
+  }) : variant = KiteButtonVariant.outline,
+       backgroundColor = null,
+       pressedBackgroundColor = null,
+       gradient = null,
+       shadows = null;
 
   const KiteButton.ghost({
     super.key,
@@ -45,7 +63,13 @@ class KiteButton extends StatelessWidget {
     this.trailing,
     this.expands = false,
     this.enabled = true,
-  }) : variant = KiteButtonVariant.ghost;
+  }) : variant = KiteButtonVariant.ghost,
+       backgroundColor = null,
+       hoverBackgroundColor = null,
+       pressedBackgroundColor = null,
+       foregroundColor = null,
+       gradient = null,
+       shadows = null;
 
   const KiteButton.destructive({
     super.key,
@@ -55,7 +79,13 @@ class KiteButton extends StatelessWidget {
     this.trailing,
     this.expands = false,
     this.enabled = true,
-  }) : variant = KiteButtonVariant.destructive;
+  }) : variant = KiteButtonVariant.destructive,
+       backgroundColor = null,
+       hoverBackgroundColor = null,
+       pressedBackgroundColor = null,
+       foregroundColor = null,
+       gradient = null,
+       shadows = null;
 
   final Widget child;
   final VoidCallback? onPressed;
@@ -64,6 +94,15 @@ class KiteButton extends StatelessWidget {
   final Widget? trailing;
   final bool expands;
   final bool enabled;
+
+  /// Optional one-off colour overrides for the primary variant. Null keeps
+  /// the theme defaults.
+  final Color? backgroundColor;
+  final Color? hoverBackgroundColor;
+  final Color? pressedBackgroundColor;
+  final Color? foregroundColor;
+  final Gradient? gradient;
+  final List<BoxShadow>? shadows;
 
   @override
   Widget build(BuildContext context) {
@@ -83,6 +122,12 @@ class KiteButton extends StatelessWidget {
           width: width,
           height: 0,
           expands: false,
+          backgroundColor: backgroundColor,
+          hoverBackgroundColor: hoverBackgroundColor,
+          pressedBackgroundColor: pressedBackgroundColor,
+          foregroundColor: foregroundColor,
+          gradient: gradient,
+          shadows: shadows,
           child: Flexible(child: child),
         ),
         KiteButtonVariant.secondary => ShadButton.secondary(
@@ -103,6 +148,8 @@ class KiteButton extends StatelessWidget {
           width: width,
           height: 0,
           expands: false,
+          foregroundColor: foregroundColor,
+          hoverBackgroundColor: hoverBackgroundColor,
           child: Flexible(child: child),
         ),
         KiteButtonVariant.ghost => ShadButton.ghost(

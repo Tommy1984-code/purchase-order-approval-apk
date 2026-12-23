@@ -6,6 +6,7 @@ import '../core/api/models.dart';
 import '../core/auth/auth_controller.dart';
 import '../core/orders_refresh.dart';
 import '../widgets/order_card.dart';
+import '../widgets/soft_icon_button.dart';
 import '../widgets/states.dart';
 import 'released_order_detail_screen.dart';
 
@@ -102,7 +103,6 @@ class _ReleasedOrdersScreenState extends State<ReleasedOrdersScreen> {
   }
 
   Widget _list(BuildContext context, List<ReleasedOrderSummary> orders) {
-    final colors = KiteColors.of(context);
     final text = KiteText.of(context);
     final mobile = KiteBreak.isMobile(context);
     final horizontal = mobile ? KiteSpace.lg : KiteSpace.xl;
@@ -120,7 +120,10 @@ class _ReleasedOrdersScreenState extends State<ReleasedOrdersScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Released Orders', style: text.h3),
+                Text(
+                  'Released Orders',
+                  style: text.h3.copyWith(fontWeight: FontWeight.w700),
+                ),
                 const SizedBox(height: 2),
                 Text(
                   orders.isEmpty
@@ -133,11 +136,10 @@ class _ReleasedOrdersScreenState extends State<ReleasedOrdersScreen> {
               ],
             ),
           ),
-          IconButton(
+          SoftIconButton(
+            icon: Icons.refresh_rounded,
             tooltip: 'Refresh',
             onPressed: _refresh,
-            color: colors.mutedForeground,
-            icon: const Icon(Icons.refresh),
           ),
         ],
       ),
@@ -184,7 +186,7 @@ class _ReleasedOrdersScreenState extends State<ReleasedOrdersScreen> {
                 KiteSpace.xl,
               ),
               itemCount: orders.length,
-              separatorBuilder: (_, _) => const SizedBox(height: KiteSpace.sm),
+              separatorBuilder: (_, _) => const SizedBox(height: KiteSpace.md),
               itemBuilder: (context, index) {
                 final order = orders[index];
                 return ReleasedOrderCard(

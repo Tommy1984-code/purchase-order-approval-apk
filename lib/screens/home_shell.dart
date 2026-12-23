@@ -4,6 +4,10 @@ import 'package:kite_ui/kite_ui.dart';
 import '../core/api/models.dart';
 import '../core/auth/auth_controller.dart';
 import '../core/orders_refresh.dart';
+import '../core/theme/abg_palette.dart';
+import '../widgets/brand.dart';
+import '../widgets/icon_badge.dart';
+import '../widgets/soft_icon_button.dart';
 import 'dashboard_screen.dart';
 import 'orders_screen.dart';
 import 'released_orders_screen.dart';
@@ -142,7 +146,7 @@ class _TopBar extends StatelessWidget {
     final brightness = Theme.of(context).brightness;
 
     return Container(
-      height: 60,
+      height: 64,
       padding: EdgeInsets.symmetric(
         horizontal: mobile ? KiteSpace.lg : KiteSpace.xl,
       ),
@@ -153,15 +157,18 @@ class _TopBar extends StatelessWidget {
       child: Row(
         children: [
           if (mobile) ...[
-            Icon(Icons.change_history, size: 20, color: colors.primary),
+            const AbgLogo(size: 32),
             const SizedBox(width: KiteSpace.sm),
-            Text('ABIG', style: text.h4),
+            Text(
+              'ABIG',
+              style: text.h4.copyWith(fontWeight: FontWeight.w700),
+            ),
             const SizedBox(width: KiteSpace.md),
           ],
           Expanded(
             child: Text(
               title,
-              style: text.large,
+              style: text.large.copyWith(fontWeight: FontWeight.w600),
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -177,36 +184,32 @@ class _TopBar extends StatelessWidget {
                 ),
               ),
             ),
-          IconButton(
-            tooltip: brightness == Brightness.dark ? 'Light theme' : 'Dark theme',
-            iconSize: 18,
-            color: colors.mutedForeground,
-            icon: Icon(
-              brightness == Brightness.dark
-                  ? Icons.light_mode_outlined
-                  : Icons.dark_mode_outlined,
-            ),
+          SoftIconButton(
+            icon: brightness == Brightness.dark
+                ? Icons.light_mode_outlined
+                : Icons.dark_mode_outlined,
+            tooltip: brightness == Brightness.dark
+                ? 'Light theme'
+                : 'Dark theme',
             onPressed: () => onToggleTheme(brightness),
           ),
           if (!mobile) ...[
-            const SizedBox(width: KiteSpace.sm),
-            KiteAvatar(name: user.displayName, size: 28),
+            const SizedBox(width: KiteSpace.md),
+            KiteAvatar(name: user.displayName, size: 32),
             const SizedBox(width: KiteSpace.sm),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 180),
               child: Text(
                 user.displayName,
-                style: text.small,
+                style: text.small.copyWith(fontWeight: FontWeight.w600),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
-          const SizedBox(width: KiteSpace.xs),
-          IconButton(
+          const SizedBox(width: KiteSpace.sm),
+          SoftIconButton(
+            icon: Icons.logout_rounded,
             tooltip: 'Sign out',
-            iconSize: 18,
-            color: colors.mutedForeground,
-            icon: const Icon(Icons.logout),
             onPressed: onSignOut,
           ),
         ],
@@ -249,13 +252,16 @@ class _Sidebar extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(Icons.change_history, size: 20, color: colors.primary),
-                const SizedBox(width: KiteSpace.sm),
+                const AbgLogo(size: 38),
+                const SizedBox(width: KiteSpace.md),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('ABIG', style: text.h4),
+                      Text(
+                        'ABIG',
+                        style: text.h4.copyWith(fontWeight: FontWeight.w700),
+                      ),
                       Text(
                         'Purchase Approval',
                         style: text.muted.copyWith(fontSize: 11),
@@ -340,12 +346,11 @@ class _Sidebar extends StatelessWidget {
                     ],
                   ),
                 ),
-                IconButton(
+                SoftIconButton(
+                  icon: Icons.logout_rounded,
                   tooltip: 'Sign out',
-                  iconSize: 18,
-                  color: colors.mutedForeground,
-                  icon: const Icon(Icons.logout),
                   onPressed: onSignOut,
+                  size: 36,
                 ),
               ],
             ),
@@ -375,35 +380,34 @@ class _NavTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = KiteColors.of(context);
     final text = KiteText.of(context);
+    final radius = BorderRadius.circular(12);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Material(
-        color: active ? colors.accent : Colors.transparent,
-        borderRadius: KiteRadius.allSm,
+        color: active ? colors.infoSoft : Colors.transparent,
+        borderRadius: radius,
         child: InkWell(
-          borderRadius: KiteRadius.allSm,
+          borderRadius: radius,
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: KiteSpace.md,
-              vertical: 10,
+              vertical: 11,
             ),
             child: Row(
               children: [
                 Icon(
                   active ? activeIcon : icon,
-                  size: 18,
-                  color: active ? colors.foreground : colors.mutedForeground,
+                  size: 19,
+                  color: active ? colors.primary : colors.mutedForeground,
                 ),
                 const SizedBox(width: KiteSpace.md),
                 Expanded(
                   child: Text(
                     label,
                     style: text.small.copyWith(
-                      color: active
-                          ? colors.foreground
-                          : colors.mutedForeground,
-                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                      color: active ? colors.primary : colors.mutedForeground,
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -426,29 +430,109 @@ class _BottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KiteColors.of(context);
-    return NavigationBar(
-      backgroundColor: colors.card,
-      indicatorColor: colors.accent,
-      selectedIndex: index,
-      onDestinationSelected: onSelect,
-      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.dashboard_outlined, size: 20),
-          selectedIcon: Icon(Icons.dashboard, size: 20),
-          label: 'Dashboard',
+    final text = KiteText.of(context);
+    final labelStyle = text.small.copyWith(
+      fontSize: 11,
+      fontWeight: FontWeight.w600,
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.card,
+        border: BorderDirectional(top: BorderSide(color: colors.border)),
+        boxShadow: [
+          BoxShadow(
+            color: colors.shadow,
+            blurRadius: 20,
+            offset: const Offset(0, -6),
+            spreadRadius: -10,
+          ),
+        ],
+      ),
+      child: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          indicatorColor: Colors.transparent,
+          height: 68,
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (states) => labelStyle.copyWith(
+              color: states.contains(WidgetState.selected)
+                  ? colors.primary
+                  : colors.mutedForeground,
+            ),
+          ),
+          iconTheme: WidgetStateProperty.resolveWith(
+            (states) => IconThemeData(
+              size: 21,
+              color: states.contains(WidgetState.selected)
+                  ? colors.primary
+                  : colors.mutedForeground,
+            ),
+          ),
         ),
-        NavigationDestination(
-          icon: Icon(Icons.receipt_long_outlined, size: 20),
-          selectedIcon: Icon(Icons.receipt_long, size: 20),
-          label: 'Orders',
+        child: NavigationBar(
+          selectedIndex: index,
+          onDestinationSelected: onSelect,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          destinations: const [
+            NavigationDestination(
+              icon: _NavBadge(icon: Icons.dashboard_rounded),
+              selectedIcon: _NavBadge(
+                icon: Icons.dashboard_rounded,
+                selected: true,
+              ),
+              label: 'Dashboard',
+            ),
+            NavigationDestination(
+              icon: _NavBadge(icon: Icons.receipt_long_rounded),
+              selectedIcon: _NavBadge(
+                icon: Icons.receipt_long_rounded,
+                selected: true,
+              ),
+              label: 'Orders',
+            ),
+            NavigationDestination(
+              icon: _NavBadge(icon: Icons.verified_rounded),
+              selectedIcon: _NavBadge(
+                icon: Icons.verified_rounded,
+                selected: true,
+              ),
+              label: 'Released',
+            ),
+          ],
         ),
-        NavigationDestination(
-          icon: Icon(Icons.verified_outlined, size: 20),
-          selectedIcon: Icon(Icons.verified, size: 20),
-          label: 'Released',
-        ),
-      ],
+      ),
+    );
+  }
+}
+
+/// An image-like badge used for the bottom navigation destinations. The
+/// selected tab gets the bright teal gradient tile with a white icon and a
+/// soft glow; unselected tabs get a softer tinted tile with a teal icon.
+class _NavBadge extends StatelessWidget {
+  const _NavBadge({required this.icon, this.selected = false});
+
+  final IconData icon;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    if (selected) {
+      return IconBadge(icon: icon, size: 30, radius: 10, iconSize: 17);
+    }
+    final palette = AbgColors.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return IconBadge(
+      icon: icon,
+      size: 30,
+      radius: 10,
+      iconSize: 16,
+      colors: [palette.tealSoft, palette.tealSoft],
+      iconColor: dark ? palette.tealBright : palette.tealDeep,
+      borderColor: palette.teal.withValues(alpha: 0.20),
+      glowOpacity: 0,
+      highlightOpacity: 0.35,
     );
   }
 }

@@ -168,19 +168,44 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            order.vendor.isEmpty
-                                ? 'Unknown vendor'
-                                : order.vendor,
-                            style: text.h4,
+                        Container(
+                          width: 46,
+                          height: 46,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: KiteColors.of(context).warningSoft,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            Icons.receipt_long_rounded,
+                            size: 22,
+                            color: KiteColors.of(context).warning,
                           ),
                         ),
-                        KiteBadge(
-                          '${order.lineCount} '
-                          '${order.lineCount == 1 ? 'line' : 'lines'}',
-                          tone: KiteTone.info,
+                        const SizedBox(width: KiteSpace.md),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              order.vendor.isEmpty
+                                  ? 'Unknown vendor'
+                                  : order.vendor,
+                              style: text.h4.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: KiteSpace.sm),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: KiteBadge(
+                            '${order.lineCount} '
+                            '${order.lineCount == 1 ? 'line' : 'lines'}',
+                            tone: KiteTone.info,
+                          ),
                         ),
                       ],
                     ),
@@ -336,20 +361,31 @@ class _ApprovalWorkflow extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: KiteSpace.sm),
                   child: Row(
                     children: [
-                      SizedBox(
-                        width: 22,
+                      Container(
+                        width: 24,
+                        height: 24,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: colors.muted,
+                          shape: BoxShape.circle,
+                        ),
                         child: Text(
                           '${step.sequenceNo}',
                           style: text.muted.copyWith(
-                            fontSize: 12,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),
+                      const SizedBox(width: KiteSpace.sm),
                       Expanded(
                         child: Text(
                           step.approverId.isEmpty ? '—' : step.approverId,
-                          style: text.small,
+                          style: text.small.copyWith(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                          ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -430,7 +466,7 @@ class _ItemBlockState extends State<_ItemBlock> {
           ? BoxDecoration(
               border: Border(
                 bottom: BorderSide(
-                  color: colors.mutedForeground.withValues(alpha: 0.55),
+                  color: colors.border,
                   width: 2,
                 ),
               ),
@@ -516,9 +552,10 @@ class _ItemBlockState extends State<_ItemBlock> {
           ),
           const SizedBox(height: KiteSpace.md),
           Container(
-            padding: const EdgeInsets.only(top: KiteSpace.md),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
             decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: colors.border)),
+              color: colors.muted.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(14),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -683,12 +720,29 @@ class _ActionBar extends StatelessWidget {
     final reject = KiteButton.outline(
       enabled: !busy,
       onPressed: onReject,
+      foregroundColor: colors.destructive,
       child: const Text('Reject'),
     );
     final approve = KiteButton(
       enabled: !busy,
-      leading: const Icon(Icons.check, size: 16),
+      leading: const Icon(Icons.check_rounded, size: 17),
       onPressed: onApprove,
+      backgroundColor: colors.success,
+      hoverBackgroundColor: const Color(0xFF059669),
+      pressedBackgroundColor: const Color(0xFF065F46),
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF047857), Color(0xFF10B981)],
+      ),
+      shadows: [
+        BoxShadow(
+          color: colors.success.withValues(alpha: 0.32),
+          blurRadius: 18,
+          offset: const Offset(0, 8),
+          spreadRadius: -4,
+        ),
+      ],
       child: const Text('Approve'),
     );
 
@@ -698,13 +752,21 @@ class _ActionBar extends StatelessWidget {
         color: colors.card,
         border: Border.all(color: colors.border),
         borderRadius: KiteRadius.allLg,
+        boxShadow: [
+          BoxShadow(
+            color: colors.shadow,
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+            spreadRadius: -12,
+          ),
+        ],
       ),
       child: mobile
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text('Decision', style: text.small.copyWith(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                 )),
                 const SizedBox(height: 2),
                 Text(
@@ -730,7 +792,7 @@ class _ActionBar extends StatelessWidget {
                       Text(
                         'Decision',
                         style: text.small.copyWith(
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       const SizedBox(height: 2),
