@@ -6,6 +6,7 @@ import 'package:kite_ui/kite_ui.dart';
 
 import '../core/api/api_exception.dart';
 import '../core/api/models.dart';
+import '../core/app_log.dart';
 import '../core/auth/auth_controller.dart';
 import '../core/config.dart';
 import '../core/theme/abg_palette.dart';
@@ -34,6 +35,15 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _loadingCompanies = false;
   bool _companiesLoaded = false;
   Timer? _companiesRetry;
+  int _companiesRetryAttempt = 0;
+
+  /// Backoff for the company-list retry: 4s, 8s, 16s, then every 30s.
+  static const List<Duration> _companiesRetryDelays = [
+    Duration(seconds: 4),
+    Duration(seconds: 8),
+    Duration(seconds: 16),
+    Duration(seconds: 30),
+  ];
 
   @override
   void initState() {
@@ -59,6 +69,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     _companiesRetry?.cancel();
     _companiesRetry = null;
+    _companiesRetryAttempt = 0;
     _companiesLoaded = true;
     final titles = [for (final company in companies) company.title];
     setState(() {
@@ -72,13 +83,26 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
-  /// Retries until the company list has loaded successfully at least once.
+  /// Retries until the company list has loaded successfully at least once,
+  /// backing off from 4s up to 30s so an offline server is not hammered.
   void _scheduleCompaniesRetry() {
     if (_companiesLoaded || _companiesRetry != null) return;
-    _companiesRetry = Timer(const Duration(seconds: 4), () {
+    final index = _companiesRetryAttempt < _companiesRetryDelays.length
+        ? _companiesRetryAttempt
+        : _companiesRetryDelays.length - 1;
+    _companiesRetryAttempt++;
+    _companiesRetry = Timer(_companiesRetryDelays[index], () {
       _companiesRetry = null;
       if (mounted) _loadCompanies();
     });
+  }
+
+  /// A tap on the selector retries immediately and restarts the backoff.
+  void _onCompanySelectorTouched() {
+    _companiesRetry?.cancel();
+    _companiesRetry = null;
+    _companiesRetryAttempt = 0;
+    _loadCompanies();
   }
 
   @override
@@ -114,7 +138,8 @@ class _LoginScreenState extends State<LoginScreen> {
       );
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
-    } catch (_) {
+    } catch (error, stackTrace) {
+      AppLog.error('Unexpected sign-in failure', error, stackTrace);
       if (mounted) {
         setState(() => _error = 'Sign in failed. Please try again.');
       }
@@ -267,7 +292,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                       child: Listener(
                                         // Retry when the backend comes online
                                         // after the screen was opened.
-                                        onPointerDown: (_) => _loadCompanies(),
+                                        onPointerDown: (_) =>
+                                            _onCompanySelectorTouched(),
                                         child: KiteSelect<String>(
                                           options: _companies,
                                           labelOf: (title) => title,
@@ -380,7 +406,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(width: 6),
                             Flexible(
                               child: Text(
-                                'ABG · Secure purchase order approval',
+                                'ABIG · Secure purchase order approval',
                                 style: text.muted.copyWith(fontSize: 12),
                                 textAlign: TextAlign.center,
                               ),

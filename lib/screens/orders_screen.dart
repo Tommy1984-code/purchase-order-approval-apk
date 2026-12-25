@@ -5,6 +5,7 @@ import '../core/api/api_exception.dart';
 import '../core/api/models.dart';
 import '../core/auth/auth_controller.dart';
 import '../core/orders_refresh.dart';
+import '../core/orders_store.dart';
 import '../widgets/order_card.dart';
 import '../widgets/soft_icon_button.dart';
 import '../widgets/states.dart';
@@ -14,10 +15,12 @@ class OrdersScreen extends StatefulWidget {
   const OrdersScreen({
     super.key,
     required this.auth,
+    required this.store,
     required this.refresh,
   });
 
   final AuthController auth;
+  final OrdersStore store;
   final OrdersRefresh refresh;
 
   @override
@@ -25,42 +28,8 @@ class OrdersScreen extends StatefulWidget {
 }
 
 class _OrdersScreenState extends State<OrdersScreen> {
-  late Future<List<PurchaseOrder>> _orders;
-
-  @override
-  void initState() {
-    super.initState();
-    _orders = widget.auth.api.pendingOrders();
-    widget.refresh.addListener(_onSharedRefresh);
-  }
-
-  @override
-  void dispose() {
-    widget.refresh.removeListener(_onSharedRefresh);
-    super.dispose();
-  }
-
-  void _onSharedRefresh() {
-    if (!mounted || widget.refresh.isSource(this)) return;
-    setState(() {
-      _orders = widget.auth.api.pendingOrders();
-    });
-  }
-
-  /// Reloads the orders list and asks the dashboard to reload as well, so one
-  /// refresh action updates both tabs with a single request each.
-  Future<void> _refresh() async {
-    final future = widget.auth.api.pendingOrders();
-    setState(() {
-      _orders = future;
-    });
-    widget.refresh.notifyChanged(source: this);
-    try {
-      await future;
-    } catch (_) {
-      // The FutureBuilder renders the failure.
-    }
-  }
+  /// Reloads only the pending orders list.
+  Future<void> _refresh() => widget.store.loadPendingOrders(force: true);
 
   void _open(String orderNo) {
     Navigator.of(context).push<bool>(
@@ -80,20 +49,23 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<PurchaseOrder>>(
-      future: _orders,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting &&
-            !snapshot.hasData) {
+    return ListenableBuilder(
+      listenable: widget.store,
+      builder: (context, _) {
+        final store = widget.store;
+        final orders = store.pendingOrders;
+        if (store.pendingLoading &&
+            orders == null &&
+            store.pendingError == null) {
           return const LoadingView(label: 'Loading pending orders…');
         }
-        if (snapshot.hasError) {
+        if (store.pendingError != null) {
           return ErrorView(
-            message: _errorText(snapshot.error),
+            message: _errorText(store.pendingError),
             onRetry: _refresh,
           );
         }
-        return _list(context, snapshot.data ?? const <PurchaseOrder>[]);
+        return _list(context, orders ?? const <PurchaseOrder>[]);
       },
     );
   }

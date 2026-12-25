@@ -3,9 +3,11 @@ import 'package:kite_ui/kite_ui.dart';
 
 import '../core/api/api_exception.dart';
 import '../core/api/models.dart';
+import '../core/app_log.dart';
 import '../core/auth/auth_controller.dart';
 import '../core/format.dart';
 import '../core/orders_refresh.dart';
+import '../core/theme/abg_palette.dart';
 import '../widgets/approval_status.dart';
 import '../widgets/detail_top_bar.dart';
 import '../widgets/dialogs.dart';
@@ -97,7 +99,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         description: error.message,
         tone: KiteTone.danger,
       );
-    } catch (_) {
+    } catch (error, stackTrace) {
+      AppLog.error('Approval action failed unexpectedly', error, stackTrace);
       if (!mounted) return;
       setState(() => _busy = false);
       KiteToast.show(
@@ -252,6 +255,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           orderNo: order.orderNo,
                           lineIndex: i + 1,
                           item: order.items[i],
+                          totalItems: order.items.length,
                           showDivider: i < order.items.length - 1,
                         ),
                   ],
@@ -412,6 +416,7 @@ class _ItemBlock extends StatefulWidget {
     required this.orderNo,
     required this.lineIndex,
     required this.item,
+    required this.totalItems,
     required this.showDivider,
   });
 
@@ -421,6 +426,7 @@ class _ItemBlock extends StatefulWidget {
   /// 1-based position of this item in the order, as NAV expects it.
   final int lineIndex;
   final OrderLine item;
+  final int totalItems;
   final bool showDivider;
 
   @override
@@ -459,9 +465,14 @@ class _ItemBlockState extends State<_ItemBlock> {
   @override
   Widget build(BuildContext context) {
     final colors = KiteColors.of(context);
+    final palette = AbgColors.of(context);
+    final text = KiteText.of(context);
     final item = widget.item;
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: KiteSpace.lg),
+      padding: EdgeInsets.only(
+        top: KiteSpace.sm,
+        bottom: widget.showDivider ? KiteSpace.md : KiteSpace.sm,
+      ),
       decoration: widget.showDivider
           ? BoxDecoration(
               border: Border(
@@ -472,128 +483,181 @@ class _ItemBlockState extends State<_ItemBlock> {
               ),
             )
           : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                flex: 2,
-                child: Meta(
-                  label: 'Item',
-                  value: item.description.isEmpty
-                      ? 'No description'
-                      : item.description,
+      child: Container(
+        padding: const EdgeInsets.all(KiteSpace.lg),
+        decoration: BoxDecoration(
+          color: colors.muted.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: colors.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: colors.primary,
+                    shape: BoxShape.circle,
+                  ),
                 ),
-              ),
-              if (item.locationCode.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  'Item ${widget.lineIndex} of ${widget.totalItems}',
+                  style: text.small.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: colors.primary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: KiteSpace.md),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: Meta(
+                    label: 'Item',
+                    value: item.description.isEmpty
+                        ? 'No description'
+                        : item.description,
+                  ),
+                ),
+                if (item.locationCode.isNotEmpty) ...[
+                  const SizedBox(width: KiteSpace.lg),
+                  Expanded(
+                    child: Meta(
+                      label: 'Location',
+                      value: item.locationCode,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: KiteSpace.md),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Meta(
+                    label: 'Qty',
+                    value: _quantityLabel,
+                  ),
+                ),
                 const SizedBox(width: KiteSpace.lg),
                 Expanded(
                   child: Meta(
-                    label: 'Location',
-                    value: item.locationCode,
+                    label: 'In stock',
+                    value: formatQuantity(item.currentInventory),
+                  ),
+                ),
+                const SizedBox(width: KiteSpace.lg),
+                Expanded(
+                  flex: 2,
+                  child: Meta(
+                    label: 'Amount incl. VAT',
+                    value: formatAmount(item.amountIncludingVat),
                     crossAxisAlignment: CrossAxisAlignment.end,
+                    tabular: true,
                   ),
                 ),
               ],
-            ],
-          ),
-          const SizedBox(height: KiteSpace.md),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Meta(
-                  label: 'Qty',
-                  value: _quantityLabel,
-                ),
-              ),
-              const SizedBox(width: KiteSpace.lg),
-              Expanded(
-                child: Meta(
-                  label: 'In stock',
-                  value: formatQuantity(item.currentInventory),
-                ),
-              ),
-              const SizedBox(width: KiteSpace.lg),
-              Expanded(
-                flex: 2,
-                child: Meta(
-                  label: 'Amount incl. VAT',
-                  value: formatAmount(item.amountIncludingVat),
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  tabular: true,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: KiteSpace.md),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Meta(
-                  label: 'Current unit price',
-                  value: formatAmount(item.currentUnitCost),
-                  tabular: true,
-                ),
-              ),
-              const SizedBox(width: KiteSpace.lg),
-              Expanded(
-                child: Meta(
-                  label: 'Previous unit price',
-                  value: formatAmount(item.previousUnitCost),
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  tabular: true,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: KiteSpace.md),
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-            decoration: BoxDecoration(
-              color: colors.muted.withValues(alpha: 0.55),
-              borderRadius: BorderRadius.circular(14),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            const SizedBox(height: KiteSpace.md),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Last Purchase Information',
-                  style: KiteText.of(context).small.copyWith(
-                    fontWeight: FontWeight.w600,
-                    decoration: TextDecoration.underline,
+                Expanded(
+                  child: Meta(
+                    label: 'Current unit price',
+                    value: formatAmount(item.currentUnitCost),
+                    tabular: true,
                   ),
                 ),
-                const SizedBox(height: KiteSpace.sm),
-                FutureBuilder<ItemPurchaseHistory>(
-                  future: _purchaseHistory,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting &&
-                        !snapshot.hasData) {
-                      return _loadingRow(context);
-                    }
-                    if (snapshot.hasError) {
-                      return _errorRow(context);
-                    }
-                    final purchase = snapshot.data?.previousPurchase;
-                    if (purchase == null) {
-                      return Text(
-                        'No previous purchase history.',
-                        style: KiteText.of(
-                          context,
-                        ).muted.copyWith(fontSize: 12),
-                      );
-                    }
-                    return _purchaseInfo(context, purchase);
-                  },
+                const SizedBox(width: KiteSpace.lg),
+                Expanded(
+                  child: Meta(
+                    label: 'Previous unit price',
+                    value: formatAmount(item.previousUnitCost),
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    tabular: true,
+                  ),
                 ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: KiteSpace.md),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Stack(
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(17, 12, 14, 12),
+                    color: palette.amberSoft,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.history_rounded,
+                              size: 16,
+                              color: palette.amber,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Last Purchase Information',
+                              style: KiteText.of(context).small.copyWith(
+                                fontWeight: FontWeight.w600,
+                                decoration: TextDecoration.underline,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: KiteSpace.sm),
+                        FutureBuilder<ItemPurchaseHistory>(
+                          future: _purchaseHistory,
+                          builder: (context, snapshot) {
+                            if (snapshot.connectionState ==
+                                    ConnectionState.waiting &&
+                                !snapshot.hasData) {
+                              return _loadingRow(context);
+                            }
+                            if (snapshot.hasError) {
+                              return _errorRow(context);
+                            }
+                            final purchase =
+                                snapshot.data?.previousPurchase;
+                            if (purchase == null) {
+                              return Text(
+                                'No previous purchase history.',
+                                style: KiteText.of(
+                                  context,
+                                ).muted.copyWith(fontSize: 12),
+                              );
+                            }
+                            return _purchaseInfo(context, purchase);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: Container(width: 3, color: palette.amber),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

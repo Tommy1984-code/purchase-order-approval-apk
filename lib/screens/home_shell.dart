@@ -4,6 +4,7 @@ import 'package:kite_ui/kite_ui.dart';
 import '../core/api/models.dart';
 import '../core/auth/auth_controller.dart';
 import '../core/orders_refresh.dart';
+import '../core/orders_store.dart';
 import '../core/theme/abg_palette.dart';
 import '../widgets/brand.dart';
 import '../widgets/icon_badge.dart';
@@ -33,9 +34,16 @@ class _HomeShellState extends State<HomeShell> {
 
   int _index = _dashboardTab;
 
+  /// Tabs are built only after they are opened the first time, so hidden tabs
+  /// do not fetch data at sign-in.
+  final Set<int> _visitedTabs = {_dashboardTab};
+
   /// Shared between the dashboard, the pending list and the released list so
-  /// all three reload together after an order is approved or rejected or when
-  /// any of them is refreshed.
+  /// all three read the same cached data instead of fetching duplicates.
+  late final OrdersStore _store;
+
+  /// Signals that an order was approved or rejected; the store then reloads
+  /// the pending data and marks the released list as stale.
   final OrdersRefresh _ordersRefresh = OrdersRefresh();
 
   String get _title => switch (_index) {
@@ -44,15 +52,45 @@ class _HomeShellState extends State<HomeShell> {
     _ => 'Released Orders',
   };
 
-  void _select(int index) => setState(() => _index = index);
-
-  Future<void> _signOut() => widget.auth.signOut();
+  @override
+  void initState() {
+    super.initState();
+    _store = OrdersStore(widget.auth);
+    _ordersRefresh.addListener(_onOrdersChanged);
+    _store.loadPendingOrders();
+    _store.loadReleasedCount();
+  }
 
   @override
   void dispose() {
+    _ordersRefresh.removeListener(_onOrdersChanged);
     _ordersRefresh.dispose();
+    _store.dispose();
     super.dispose();
   }
+
+  void _onOrdersChanged() {
+    if (!mounted) return;
+    _store.loadPendingOrders(force: true);
+    _store.loadReleasedCount(force: true);
+    _store.markReleasedStale();
+  }
+
+  void _select(int index) {
+    if (_index != index) {
+      setState(() {
+        _index = index;
+        _visitedTabs.add(index);
+      });
+    }
+    if (index == _ordersTab) {
+      _store.loadPendingOrders();
+    } else if (index == _releasedTab) {
+      _store.loadReleasedOrders();
+    }
+  }
+
+  Future<void> _signOut() => widget.auth.signOut();
 
   @override
   Widget build(BuildContext context) {
@@ -64,14 +102,28 @@ class _HomeShellState extends State<HomeShell> {
     final content = IndexedStack(
       index: _index,
       children: [
-        DashboardScreen(
-          auth: widget.auth,
-          refresh: _ordersRefresh,
-          onOpenPendingOrders: () => _select(_ordersTab),
-          onOpenReleasedOrders: () => _select(_releasedTab),
-        ),
-        OrdersScreen(auth: widget.auth, refresh: _ordersRefresh),
-        ReleasedOrdersScreen(auth: widget.auth, refresh: _ordersRefresh),
+        if (_visitedTabs.contains(_dashboardTab))
+          DashboardScreen(
+            auth: widget.auth,
+            store: _store,
+            refresh: _ordersRefresh,
+            onOpenPendingOrders: () => _select(_ordersTab),
+            onOpenReleasedOrders: () => _select(_releasedTab),
+          )
+        else
+          const SizedBox.shrink(),
+        if (_visitedTabs.contains(_ordersTab))
+          OrdersScreen(
+            auth: widget.auth,
+            store: _store,
+            refresh: _ordersRefresh,
+          )
+        else
+          const SizedBox.shrink(),
+        if (_visitedTabs.contains(_releasedTab))
+          ReleasedOrdersScreen(auth: widget.auth, store: _store)
+        else
+          const SizedBox.shrink(),
       ],
     );
 

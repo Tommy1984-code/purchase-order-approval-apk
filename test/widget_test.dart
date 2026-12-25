@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:abg_purchase_approval/core/api/models.dart';
@@ -5,6 +6,7 @@ import 'package:abg_purchase_approval/core/auth/auth_controller.dart';
 import 'package:abg_purchase_approval/core/auth/token_store.dart';
 import 'package:abg_purchase_approval/core/format.dart';
 import 'package:abg_purchase_approval/core/orders_refresh.dart';
+import 'package:abg_purchase_approval/core/orders_store.dart';
 import 'package:abg_purchase_approval/core/theme/app_theme.dart';
 import 'package:abg_purchase_approval/screens/home_shell.dart';
 import 'package:abg_purchase_approval/screens/login_screen.dart';
@@ -268,6 +270,16 @@ http.Response _jsonResponse(Object payload, {int status = 200}) {
   );
 }
 
+/// Successful answer for the authenticated session check that runs when a
+/// saved session is restored.
+http.Response _approvalCountResponse([int count = 0]) {
+  return _jsonResponse({
+    'success': true,
+    'message': 'Pending approval count retrieved',
+    'data': {'count': count},
+  });
+}
+
 void main() {
   testWidgets('login shows the company selector, username and password', (
     tester,
@@ -424,6 +436,107 @@ void main() {
     expect(await store.readPreferredCompany(), 'Girum Hospital');
   });
 
+  test('restore waits for the server to confirm a saved session', () async {
+    final store = _MemoryTokenStore();
+    await store.write(
+      const SessionUser(
+        token: 'token-123',
+        identity: r'EXAMPLE\jdoe',
+        company: 'Girum Hospital',
+      ),
+    );
+    final gate = Completer<void>();
+    http.Request? captured;
+    final client = MockClient((request) async {
+      captured = request;
+      await gate.future;
+      return _approvalCountResponse(3);
+    });
+    final auth = AuthController(
+      baseUrl: 'http://test',
+      store: store,
+      httpClient: client,
+    );
+
+    final restoring = auth.restore();
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    // The app stays on the splash screen until the server answers.
+    expect(auth.status, AuthStatus.restoring);
+    expect(captured?.url.path, '/api/v1/approvals/count');
+    expect(captured?.headers['Authorization'], 'Bearer token-123');
+    expect(captured?.headers['X-Company'], 'Girum Hospital');
+
+    gate.complete();
+    await restoring;
+
+    expect(auth.status, AuthStatus.signedIn);
+    expect(auth.user?.identity, r'EXAMPLE\jdoe');
+    expect(auth.preferredCompany, 'Girum Hospital');
+  });
+
+  test(
+    'restore signs out and clears the token when the server rejects it',
+    () async {
+      final store = _MemoryTokenStore();
+      await store.write(
+        const SessionUser(
+          token: 'expired-token',
+          identity: r'EXAMPLE\jdoe',
+          company: 'Girum Hospital',
+        ),
+      );
+      final client = MockClient((request) async {
+        return _jsonResponse({
+          'success': false,
+          'message': 'Your session has expired. Please sign in again.',
+          'error_code': 'SESSION_EXPIRED',
+        }, status: 401);
+      });
+      final auth = AuthController(
+        baseUrl: 'http://test',
+        store: store,
+        httpClient: client,
+      );
+
+      await auth.restore();
+
+      expect(auth.status, AuthStatus.signedOut);
+      expect(auth.user, isNull);
+      expect(await store.read(), isNull);
+      // The company is still remembered for the next login.
+      expect(auth.preferredCompany, 'Girum Hospital');
+    },
+  );
+
+  test('restore keeps the saved token when the server is unreachable', () async {
+    final store = _MemoryTokenStore();
+    await store.write(
+      const SessionUser(
+        token: 'token-123',
+        identity: r'EXAMPLE\jdoe',
+        company: 'Girum Hospital',
+      ),
+    );
+    final client = MockClient((request) async {
+      throw http.ClientException('offline', request.url);
+    });
+    final auth = AuthController(
+      baseUrl: 'http://test',
+      store: store,
+      httpClient: client,
+    );
+
+    await auth.restore();
+
+    expect(auth.status, AuthStatus.signedOut);
+    expect(auth.user, isNull);
+    final kept = await store.read();
+    expect(kept, isNotNull);
+    expect(kept?.token, 'token-123');
+    expect(auth.preferredCompany, 'Girum Hospital');
+  });
+
   testWidgets('login preselects the company used last time', (tester) async {
     final client = MockClient((request) async {
       if (request.url.path.endsWith('/companies')) {
@@ -554,6 +667,68 @@ void main() {
     expect(selector.options, ['ASKU', 'Girum Hospital']);
   });
 
+  testWidgets('company loading retries back off up to 30 seconds', (
+    tester,
+  ) async {
+    var companyRequests = 0;
+    final client = MockClient((request) async {
+      companyRequests++;
+      return _jsonResponse({
+        'success': false,
+        'message': 'The Purchase Approval service is unavailable.',
+        'error_code': 'SERVICE_UNAVAILABLE',
+      }, status: 503);
+    });
+    final auth = AuthController(
+      baseUrl: 'http://test',
+      store: _MemoryTokenStore(),
+      httpClient: client,
+    );
+
+    await tester.pumpWidget(
+      ShadApp(
+        theme: AbgTheme.light(),
+        home: LoginScreen(auth: auth),
+      ),
+    );
+    await tester.pump();
+    expect(companyRequests, 1);
+
+    // First retry after 4 seconds.
+    await tester.pump(const Duration(seconds: 3));
+    expect(companyRequests, 1);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(companyRequests, 2);
+
+    // Second retry after 8 seconds.
+    await tester.pump(const Duration(seconds: 7));
+    expect(companyRequests, 2);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(companyRequests, 3);
+
+    // Third retry after 16 seconds.
+    await tester.pump(const Duration(seconds: 15));
+    expect(companyRequests, 3);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(companyRequests, 4);
+
+    // Further retries are capped at 30 seconds.
+    await tester.pump(const Duration(seconds: 29));
+    expect(companyRequests, 4);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(companyRequests, 5);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump();
+    expect(companyRequests, 6);
+
+    // Dispose the screen so its retry timer is cancelled.
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('dashboard and orders render real pending orders', (
     tester,
   ) async {
@@ -562,6 +737,9 @@ void main() {
       const SessionUser(token: 'token', identity: r'EXAMPLE\jdoe'),
     );
     final client = MockClient((request) async {
+      if (request.url.path == '/api/v1/approvals/count') {
+        return _approvalCountResponse();
+      }
       if (request.url.path == '/api/v1/approvals') {
         return _jsonResponse(_ordersPayload);
       }
@@ -706,6 +884,9 @@ void main() {
     final client = MockClient((request) async {
       final path = request.url.path;
       requested.add(path);
+      if (path == '/api/v1/approvals/count') {
+        return _approvalCountResponse();
+      }
       if (path == '/api/v1/approvals/PO-1001/history') {
         return http.Response(
           jsonEncode(_historyPayload),
@@ -854,6 +1035,9 @@ void main() {
     var lineOneRequests = 0;
     final client = MockClient((request) async {
       final path = request.url.path;
+      if (path == '/api/v1/approvals/count') {
+        return _approvalCountResponse();
+      }
       if (path == '/api/v1/approvals/PO-1001/history') {
         return http.Response(
           jsonEncode(_historyPayload),
@@ -943,7 +1127,63 @@ void main() {
     expect(refresh.isSource(source), isFalse);
   });
 
-  testWidgets('dashboard refresh reloads every tab with one request each', (
+  test('orders store dedupes loads and reloads a stale released list', () async {
+    final store = _MemoryTokenStore();
+    await store.write(
+      const SessionUser(token: 'token', identity: r'EXAMPLE\jdoe'),
+    );
+    var orderRequests = 0;
+    var releasedRequests = 0;
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/api/v1/approvals/count') {
+        return _approvalCountResponse();
+      }
+      if (path == '/api/v1/approvals') {
+        orderRequests++;
+        return _jsonResponse(_ordersPayload);
+      }
+      if (path == '/api/v1/released-orders/count') {
+        return _jsonResponse(_releasedCountPayload);
+      }
+      if (path == '/api/v1/released-orders') {
+        releasedRequests++;
+        return _jsonResponse(_releasedOrdersPayload);
+      }
+      return http.Response('{}', 404);
+    });
+    final auth = AuthController(
+      baseUrl: 'http://test',
+      store: store,
+      httpClient: client,
+    );
+    await auth.restore();
+    final orders = OrdersStore(auth);
+    addTearDown(orders.dispose);
+
+    await Future.wait([
+      orders.loadPendingOrders(),
+      orders.loadPendingOrders(),
+    ]);
+    expect(orderRequests, 1);
+
+    await Future.wait([
+      orders.loadReleasedOrders(),
+      orders.loadReleasedOrders(),
+    ]);
+    expect(releasedRequests, 1);
+
+    // Cached data is reused.
+    await orders.loadReleasedOrders();
+    expect(releasedRequests, 1);
+
+    // Marking it stale makes the next open reload it once.
+    orders.markReleasedStale();
+    await orders.loadReleasedOrders();
+    expect(releasedRequests, 2);
+  });
+
+  testWidgets('dashboard loads once and refresh only reloads visible data', (
     tester,
   ) async {
     final store = _MemoryTokenStore();
@@ -955,6 +1195,9 @@ void main() {
     var releasedListRequests = 0;
     final client = MockClient((request) async {
       final path = request.url.path;
+      if (path == '/api/v1/approvals/count') {
+        return _approvalCountResponse();
+      }
       if (path == '/api/v1/approvals') {
         orderRequests++;
         return _jsonResponse(_ordersPayload);
@@ -984,22 +1227,53 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // The dashboard loads the pending list and released count, and the two
-    // list tabs load their own lists once when the shell opens.
-    expect(orderRequests, 2);
+    // Only the dashboard loads at sign-in: pending orders once and the
+    // released count once. Hidden tabs are not built yet.
+    expect(orderRequests, 1);
     expect(releasedCountRequests, 1);
-    expect(releasedListRequests, 1);
+    expect(releasedListRequests, 0);
     expect(find.byTooltip('Refresh'), findsOneWidget);
-    expect(find.byTooltip('Refresh', skipOffstage: false), findsNWidgets(3));
+    expect(find.byTooltip('Refresh', skipOffstage: false), findsOneWidget);
 
     await tester.tap(find.byTooltip('Refresh'));
     await tester.pumpAndSettle();
 
-    // One tap reloads every tab, with no duplicates.
-    expect(orderRequests, 4);
+    // Refreshing the dashboard does not touch the hidden lists.
+    expect(orderRequests, 2);
+    expect(releasedCountRequests, 2);
+    expect(releasedListRequests, 0);
+    expect(find.text('Overview'), findsOneWidget);
+
+    // The Pending Orders tab reuses the cached pending list.
+    await tester.tap(find.text('Pending Orders'));
+    await tester.pumpAndSettle();
+    expect(orderRequests, 2);
+    expect(releasedListRequests, 0);
+
+    await tester.tap(find.byTooltip('Refresh'));
+    await tester.pumpAndSettle();
+    expect(orderRequests, 3);
+    expect(releasedCountRequests, 2);
+    expect(releasedListRequests, 0);
+
+    // The Released tab loads its list once when first opened.
+    await tester.tap(find.text('Released Orders'));
+    await tester.pumpAndSettle();
+    expect(releasedListRequests, 1);
+
+    await tester.tap(find.byTooltip('Refresh'));
+    await tester.pumpAndSettle();
+    expect(orderRequests, 3);
     expect(releasedCountRequests, 2);
     expect(releasedListRequests, 2);
-    expect(find.text('Overview'), findsOneWidget);
+
+    // Switching back and forth does not fetch cached data again.
+    await tester.tap(find.text('Pending Orders'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Released Orders'));
+    await tester.pumpAndSettle();
+    expect(orderRequests, 3);
+    expect(releasedListRequests, 2);
   });
 
   testWidgets('dashboard can pull to refresh, even with no pending orders', (
@@ -1014,6 +1288,9 @@ void main() {
     var releasedListRequests = 0;
     final client = MockClient((request) async {
       final path = request.url.path;
+      if (path == '/api/v1/approvals/count') {
+        return _approvalCountResponse();
+      }
       if (path == '/api/v1/approvals') {
         orderRequests++;
         return _jsonResponse({
@@ -1047,16 +1324,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(orderRequests, 2);
+    expect(orderRequests, 1);
     expect(releasedCountRequests, 1);
-    expect(releasedListRequests, 1);
+    expect(releasedListRequests, 0);
     expect(find.byType(RefreshIndicator), findsOneWidget);
     expect(
       find.byType(RefreshIndicator, skipOffstage: false),
-      findsNWidgets(3),
+      findsOneWidget,
     );
     expect(find.byTooltip('Refresh'), findsOneWidget);
-    expect(find.byTooltip('Refresh', skipOffstage: false), findsNWidgets(3));
+    expect(find.byTooltip('Refresh', skipOffstage: false), findsOneWidget);
     // With no pending orders the dashboard still shows the count tiles and
     // drops the pending-only value, largest order and latest list.
     final tiles = tester.widgetList<KiteStat>(find.byType(KiteStat)).toList();
@@ -1080,10 +1357,11 @@ void main() {
     await tester.fling(dashboardList, const Offset(0, 320), 1000);
     await tester.pumpAndSettle();
 
-    // The dashboard and both list tabs reloaded.
-    expect(orderRequests, 4);
+    // Pulling to refresh the dashboard reloads its pending list and count,
+    // and leaves the hidden lists untouched.
+    expect(orderRequests, 2);
     expect(releasedCountRequests, 2);
-    expect(releasedListRequests, 2);
+    expect(releasedListRequests, 0);
   });
 
   testWidgets(
@@ -1095,6 +1373,9 @@ void main() {
       );
       final client = MockClient((request) async {
         final path = request.url.path;
+        if (path == '/api/v1/approvals/count') {
+          return _approvalCountResponse();
+        }
         if (path == '/api/v1/approvals') {
           return _jsonResponse({
             'success': true,
@@ -1157,6 +1438,9 @@ void main() {
     );
     final client = MockClient((request) async {
       final path = request.url.path;
+      if (path == '/api/v1/approvals/count') {
+        return _approvalCountResponse();
+      }
       if (path == '/api/v1/approvals') {
         return _jsonResponse(_ordersPayload);
       }
@@ -1285,6 +1569,9 @@ void main() {
       final requested = <String>[];
       final client = MockClient((request) async {
         requested.add(request.url.path);
+        if (request.url.path == '/api/v1/approvals/count') {
+          return _approvalCountResponse();
+        }
         if (request.url.path == '/api/v1/released-orders/19PO-000392') {
           return _jsonResponse(_releasedDetailPayload);
         }
@@ -1309,7 +1596,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(requested, ['/api/v1/released-orders/19PO-000392']);
+      expect(requested, [
+        '/api/v1/approvals/count',
+        '/api/v1/released-orders/19PO-000392',
+      ]);
 
       // Top bar: back, order number and the green Released badge.
       expect(find.text('Order 19PO-000392'), findsOneWidget);
@@ -1379,6 +1669,9 @@ void main() {
     );
     var requests = 0;
     final client = MockClient((request) async {
+      if (request.url.path == '/api/v1/approvals/count') {
+        return _approvalCountResponse();
+      }
       requests++;
       if (requests == 1) {
         return _jsonResponse({
@@ -1430,6 +1723,9 @@ void main() {
     );
     final client = MockClient((request) async {
       final path = request.url.path;
+      if (path == '/api/v1/approvals/count') {
+        return _approvalCountResponse();
+      }
       if (path == '/api/v1/approvals') {
         return _jsonResponse({
           'success': true,

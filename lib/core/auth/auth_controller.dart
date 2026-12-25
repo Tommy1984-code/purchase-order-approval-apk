@@ -4,23 +4,29 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../api/api_client.dart';
+import '../api/api_exception.dart';
 import '../api/models.dart';
+import '../app_log.dart';
 import 'token_store.dart';
 
 enum AuthStatus { restoring, signedOut, signedIn }
 
 /// Owns the session: login, logout, token restore, and 401 handling.
+///
+/// It also owns the single [http.Client] used for every request (companies,
+/// login, orders, approvals…), so no call leaks a new unclosed client.
 class AuthController extends ChangeNotifier {
   AuthController({
     required this.baseUrl,
     required this.store,
     http.Client? httpClient,
-    // ignore: prefer_initializing_formals
-  }) : _httpClient = httpClient;
+  }) : _httpClient = httpClient ?? http.Client(),
+       _ownsHttpClient = httpClient == null;
 
   final String baseUrl;
   final TokenStore store;
-  final http.Client? _httpClient;
+  final http.Client _httpClient;
+  final bool _ownsHttpClient;
 
   AuthStatus _status = AuthStatus.restoring;
   SessionUser? _user;
@@ -44,23 +50,57 @@ class AuthController extends ChangeNotifier {
   Future<void> restore() async {
     try {
       _preferredCompany = await store.readPreferredCompany();
-    } catch (_) {
+    } catch (error, stackTrace) {
+      AppLog.warn('Could not read the preferred company', error, stackTrace);
       _preferredCompany = null;
     }
+
+    SessionUser? saved;
     try {
-      final saved = await store.read();
-      if (saved == null) {
-        _status = AuthStatus.signedOut;
+      saved = await store.read();
+    } catch (error, stackTrace) {
+      AppLog.warn('Could not read the saved session', error, stackTrace);
+      saved = null;
+    }
+    if (saved == null) {
+      _status = AuthStatus.signedOut;
+      notifyListeners();
+      return;
+    }
+
+    // A saved token is only shown as signed-in after the server accepts it.
+    final client = _clientFor(saved.token, saved.company);
+    try {
+      await client.pendingCount();
+      _user = saved;
+      _preferredCompany = saved.company;
+      _api = client;
+      _status = AuthStatus.signedIn;
+    } on ApiException catch (error, stackTrace) {
+      if (error.statusCode == 401) {
+        AppLog.warn('Saved session was rejected by the server', error, stackTrace);
+        await _clearSavedSession();
       } else {
-        _user = saved;
-        _preferredCompany = saved.company;
-        _api = _clientFor(saved.token, saved.company);
-        _status = AuthStatus.signedIn;
+        AppLog.warn('Could not verify the saved session', error, stackTrace);
       }
-    } catch (_) {
+      _user = null;
+      _api = null;
+      _status = AuthStatus.signedOut;
+    } catch (error, stackTrace) {
+      AppLog.warn('Could not verify the saved session', error, stackTrace);
+      _user = null;
+      _api = null;
       _status = AuthStatus.signedOut;
     }
     notifyListeners();
+  }
+
+  Future<void> _clearSavedSession() async {
+    try {
+      await store.clear();
+    } catch (error, stackTrace) {
+      AppLog.warn('Could not clear the saved session', error, stackTrace);
+    }
   }
 
   /// Companies offered on the login screen, or null when the backend cannot
@@ -71,8 +111,8 @@ class AuthController extends ChangeNotifier {
       final client = ApiClient(baseUrl: baseUrl, httpClient: _httpClient);
       final companies = await client.companies();
       if (companies.isNotEmpty) return companies;
-    } catch (_) {
-      // The login screen keeps its last known companies.
+    } catch (error, stackTrace) {
+      AppLog.warn('Loading companies failed', error, stackTrace);
     }
     return null;
   }
@@ -104,13 +144,15 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
     try {
       await client?.logout();
-    } catch (_) {
+    } catch (error, stackTrace) {
       // The token is being discarded anyway.
+      AppLog.warn('Server logout failed', error, stackTrace);
     }
     try {
       await store.clear();
-    } catch (_) {
+    } catch (error, stackTrace) {
       // Nothing else to do if the keystore is unavailable.
+      AppLog.warn('Could not clear the saved session', error, stackTrace);
     }
   }
 
@@ -128,10 +170,13 @@ class AuthController extends ChangeNotifier {
     _user = null;
     _status = AuthStatus.signedOut;
     notifyListeners();
-    try {
-      await store.clear();
-    } catch (_) {
-      // Ignore keystore failures while expiring.
-    }
+    // Ignore keystore failures while expiring.
+    await _clearSavedSession();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsHttpClient) _httpClient.close();
+    super.dispose();
   }
 }

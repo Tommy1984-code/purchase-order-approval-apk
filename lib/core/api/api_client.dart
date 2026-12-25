@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../app_log.dart';
 import 'api_exception.dart';
 import 'models.dart';
 
@@ -178,12 +179,14 @@ class ApiClient {
       }
       final streamed = await _http.send(request).timeout(_timeout);
       response = await http.Response.fromStream(streamed).timeout(_timeout);
-    } on TimeoutException {
+    } on TimeoutException catch (error, stackTrace) {
+      AppLog.warn('Request timed out: $method $path', error, stackTrace);
       throw const ApiException(
         'The server took too long to respond. Please try again.',
       );
-    } catch (error) {
+    } catch (error, stackTrace) {
       if (error is ApiException) rethrow;
+      AppLog.warn('Request failed: $method $path', error, stackTrace);
       throw const ApiException(
         'Cannot reach the server. Check your network connection and the '
         'server address.',
@@ -195,7 +198,13 @@ class ApiClient {
       final text = utf8.decode(response.bodyBytes);
       final value = text.isEmpty ? null : jsonDecode(text);
       if (value is Map<String, dynamic>) decoded = value;
-    } catch (_) {
+    } catch (error, stackTrace) {
+      // Log only the error type: parser messages can include response data.
+      AppLog.warn(
+        'Could not decode server response: $method $path',
+        error.runtimeType,
+        stackTrace,
+      );
       decoded = null;
     }
 

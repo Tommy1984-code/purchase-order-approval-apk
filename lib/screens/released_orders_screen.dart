@@ -4,7 +4,7 @@ import 'package:kite_ui/kite_ui.dart';
 import '../core/api/api_exception.dart';
 import '../core/api/models.dart';
 import '../core/auth/auth_controller.dart';
-import '../core/orders_refresh.dart';
+import '../core/orders_store.dart';
 import '../widgets/order_card.dart';
 import '../widgets/soft_icon_button.dart';
 import '../widgets/states.dart';
@@ -16,53 +16,19 @@ class ReleasedOrdersScreen extends StatefulWidget {
   const ReleasedOrdersScreen({
     super.key,
     required this.auth,
-    required this.refresh,
+    required this.store,
   });
 
   final AuthController auth;
-  final OrdersRefresh refresh;
+  final OrdersStore store;
 
   @override
   State<ReleasedOrdersScreen> createState() => _ReleasedOrdersScreenState();
 }
 
 class _ReleasedOrdersScreenState extends State<ReleasedOrdersScreen> {
-  late Future<List<ReleasedOrderSummary>> _orders;
-
-  @override
-  void initState() {
-    super.initState();
-    _orders = widget.auth.api.releasedOrders();
-    widget.refresh.addListener(_onSharedRefresh);
-  }
-
-  @override
-  void dispose() {
-    widget.refresh.removeListener(_onSharedRefresh);
-    super.dispose();
-  }
-
-  void _onSharedRefresh() {
-    if (!mounted || widget.refresh.isSource(this)) return;
-    setState(() {
-      _orders = widget.auth.api.releasedOrders();
-    });
-  }
-
-  /// Reloads the released list and asks the other tabs to reload as well, so
-  /// one refresh action updates every tab with a single request each.
-  Future<void> _refresh() async {
-    final future = widget.auth.api.releasedOrders();
-    setState(() {
-      _orders = future;
-    });
-    widget.refresh.notifyChanged(source: this);
-    try {
-      await future;
-    } catch (_) {
-      // The FutureBuilder renders the failure.
-    }
-  }
+  /// Reloads only the released orders list.
+  Future<void> _refresh() => widget.store.loadReleasedOrders(force: true);
 
   void _open(String orderNo) {
     Navigator.of(context).push<void>(
@@ -81,23 +47,23 @@ class _ReleasedOrdersScreenState extends State<ReleasedOrdersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<ReleasedOrderSummary>>(
-      future: _orders,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting &&
-            !snapshot.hasData) {
+    return ListenableBuilder(
+      listenable: widget.store,
+      builder: (context, _) {
+        final store = widget.store;
+        final orders = store.releasedOrders;
+        if (store.releasedLoading &&
+            orders == null &&
+            store.releasedError == null) {
           return const LoadingView(label: 'Loading released orders…');
         }
-        if (snapshot.hasError) {
+        if (store.releasedError != null) {
           return ErrorView(
-            message: _errorText(snapshot.error),
+            message: _errorText(store.releasedError),
             onRetry: _refresh,
           );
         }
-        return _list(
-          context,
-          snapshot.data ?? const <ReleasedOrderSummary>[],
-        );
+        return _list(context, orders ?? const <ReleasedOrderSummary>[]);
       },
     );
   }

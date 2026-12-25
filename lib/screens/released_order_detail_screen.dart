@@ -208,6 +208,8 @@ class _ReleasedOrderDetailScreenState extends State<ReleasedOrderDetailScreen> {
                             '${order.orderNo}-${order.lines[i].lineNo}',
                           ),
                           line: order.lines[i],
+                          position: i + 1,
+                          totalItems: order.lines.length,
                           showDivider: i < order.lines.length - 1,
                         ),
                   ],
@@ -318,17 +320,27 @@ class _ReleasedItemBlock extends StatelessWidget {
   const _ReleasedItemBlock({
     super.key,
     required this.line,
+    required this.position,
+    required this.totalItems,
     required this.showDivider,
   });
 
   final ReleasedOrderLine line;
+
+  /// 1-based position of this line in the order.
+  final int position;
+  final int totalItems;
   final bool showDivider;
 
   @override
   Widget build(BuildContext context) {
     final colors = KiteColors.of(context);
+    final text = KiteText.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: KiteSpace.lg),
+      padding: EdgeInsets.only(
+        top: KiteSpace.sm,
+        bottom: showDivider ? KiteSpace.md : KiteSpace.sm,
+      ),
       decoration: showDivider
           ? BoxDecoration(
               border: Border(
@@ -336,86 +348,116 @@ class _ReleasedItemBlock extends StatelessWidget {
               ),
             )
           : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                flex: 2,
-                child: Meta(
-                  label: 'Item',
-                  value: line.description.isEmpty
-                      ? 'No description'
-                      : line.description,
+      child: Container(
+        padding: const EdgeInsets.all(KiteSpace.lg),
+        decoration: BoxDecoration(
+          color: colors.muted.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: colors.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: colors.primary,
+                    shape: BoxShape.circle,
+                  ),
                 ),
-              ),
-              if (line.locationCode.isNotEmpty) ...[
-                const SizedBox(width: KiteSpace.lg),
-                Expanded(
-                  child: Meta(
-                    label: 'Location',
-                    value: line.locationCode,
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                const SizedBox(width: 8),
+                Text(
+                  'Item $position of $totalItems',
+                  style: text.small.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: colors.primary,
                   ),
                 ),
               ],
-            ],
-          ),
-          const SizedBox(height: KiteSpace.md),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Meta(
-                  label: 'Qty',
-                  value: formatQuantity(line.quantity),
-                  tabular: true,
+            ),
+            const SizedBox(height: KiteSpace.md),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: Meta(
+                    label: 'Item',
+                    value: line.description.isEmpty
+                        ? 'No description'
+                        : line.description,
+                  ),
                 ),
-              ),
-              const SizedBox(width: KiteSpace.lg),
-              Expanded(
-                child: Meta(
-                  label: 'Qty received',
-                  value: formatQuantity(line.quantityReceived),
-                  tabular: true,
+                if (line.locationCode.isNotEmpty) ...[
+                  const SizedBox(width: KiteSpace.lg),
+                  Expanded(
+                    child: Meta(
+                      label: 'Location',
+                      value: line.locationCode,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: KiteSpace.md),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Meta(
+                    label: 'Qty',
+                    value: formatQuantity(line.quantity),
+                    tabular: true,
+                  ),
                 ),
-              ),
-              const SizedBox(width: KiteSpace.lg),
-              Expanded(
-                child: Meta(
-                  label: 'Qty invoiced',
-                  value: formatQuantity(line.quantityInvoiced),
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  tabular: true,
+                const SizedBox(width: KiteSpace.lg),
+                Expanded(
+                  child: Meta(
+                    label: 'Qty received',
+                    value: formatQuantity(line.quantityReceived),
+                    tabular: true,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: KiteSpace.md),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Meta(
-                  label: 'Unit cost',
-                  value: formatAmount(line.unitCost),
-                  tabular: true,
+                const SizedBox(width: KiteSpace.lg),
+                Expanded(
+                  child: Meta(
+                    label: 'Qty invoiced',
+                    value: formatQuantity(line.quantityInvoiced),
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    tabular: true,
+                  ),
                 ),
-              ),
-              const SizedBox(width: KiteSpace.lg),
-              Expanded(
-                child: Meta(
-                  label: 'Amount incl. VAT',
-                  value: formatAmount(line.amountIncludingVat),
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  tabular: true,
+              ],
+            ),
+            const SizedBox(height: KiteSpace.md),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Meta(
+                    label: 'Unit cost',
+                    value: formatAmount(line.unitCost),
+                    tabular: true,
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ],
+                const SizedBox(width: KiteSpace.lg),
+                Expanded(
+                  child: Meta(
+                    label: 'Amount incl. VAT',
+                    value: formatAmount(line.amountIncludingVat),
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    tabular: true,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -14,7 +14,14 @@ abstract class TokenStore {
 /// Persists the bearer token in the platform keystore.
 class SecureTokenStore implements TokenStore {
   SecureTokenStore({FlutterSecureStorage? storage})
-    : _storage = storage ?? const FlutterSecureStorage();
+    : _storage =
+          storage ??
+          const FlutterSecureStorage(
+            aOptions: AndroidOptions(
+              encryptedSharedPreferences: true,
+              resetOnError: true,
+            ),
+          );
 
   final FlutterSecureStorage _storage;
 

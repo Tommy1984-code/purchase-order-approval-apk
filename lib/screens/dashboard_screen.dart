@@ -6,6 +6,7 @@ import '../core/api/models.dart';
 import '../core/auth/auth_controller.dart';
 import '../core/format.dart';
 import '../core/orders_refresh.dart';
+import '../core/orders_store.dart';
 import '../widgets/order_card.dart';
 import '../widgets/soft_icon_button.dart';
 import '../widgets/states.dart';
@@ -16,12 +17,14 @@ class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     super.key,
     required this.auth,
+    required this.store,
     required this.refresh,
     required this.onOpenPendingOrders,
     required this.onOpenReleasedOrders,
   });
 
   final AuthController auth;
+  final OrdersStore store;
   final OrdersRefresh refresh;
   final VoidCallback onOpenPendingOrders;
   final VoidCallback onOpenReleasedOrders;
@@ -31,46 +34,12 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  late Future<List<PurchaseOrder>> _orders;
-  late Future<int> _releasedCount;
-
-  @override
-  void initState() {
-    super.initState();
-    _orders = widget.auth.api.pendingOrders();
-    _releasedCount = widget.auth.api.releasedCount();
-    widget.refresh.addListener(_onSharedRefresh);
-  }
-
-  @override
-  void dispose() {
-    widget.refresh.removeListener(_onSharedRefresh);
-    super.dispose();
-  }
-
-  void _onSharedRefresh() {
-    if (!mounted || widget.refresh.isSource(this)) return;
-    setState(() {
-      _orders = widget.auth.api.pendingOrders();
-      _releasedCount = widget.auth.api.releasedCount();
-    });
-  }
-
-  /// Reloads the dashboard and asks the other tabs to reload as well, so one
-  /// refresh action updates every tab with a single request each.
+  /// Reloads the dashboard data (pending orders and released count) only.
   Future<void> _refresh() async {
-    final orders = widget.auth.api.pendingOrders();
-    final released = widget.auth.api.releasedCount();
-    setState(() {
-      _orders = orders;
-      _releasedCount = released;
-    });
-    widget.refresh.notifyChanged(source: this);
-    try {
-      await Future.wait([orders, released]);
-    } catch (_) {
-      // The FutureBuilders render the failure.
-    }
+    await Future.wait([
+      widget.store.loadPendingOrders(force: true),
+      widget.store.loadReleasedCount(force: true),
+    ]);
   }
 
   void _open(String orderNo) {
@@ -94,60 +63,72 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final mobile = KiteBreak.isMobile(context);
     final horizontal = mobile ? KiteSpace.lg : KiteSpace.xl;
 
-    return Column(
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            horizontal,
-            horizontal,
-            horizontal,
-            KiteSpace.lg,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Overview',
-                  style: text.h3.copyWith(fontWeight: FontWeight.w700),
+    return ListenableBuilder(
+      listenable: widget.store,
+      builder: (context, _) {
+        final store = widget.store;
+        final orders = store.pendingOrders;
+        final waiting = store.pendingLoading && orders == null;
+        final error = store.pendingError;
+
+        return Column(
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                horizontal,
+                horizontal,
+                horizontal,
+                KiteSpace.lg,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Overview',
+                      style: text.h3.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  SoftIconButton(
+                    icon: Icons.refresh_rounded,
+                    tooltip: 'Refresh',
+                    onPressed: _refresh,
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: _refresh,
+                child: Builder(
+                  builder: (context) {
+                    if (waiting) {
+                      return _scrollable(
+                        const LoadingView(label: 'Loading pending orders…'),
+                      );
+                    }
+                    if (error != null) {
+                      return _scrollable(
+                        ErrorView(
+                          message: _errorText(error),
+                          onRetry: _refresh,
+                        ),
+                      );
+                    }
+                    return _scrollable(
+                      _content(
+                        context,
+                        orders ?? const <PurchaseOrder>[],
+                        horizontal,
+                        mobile,
+                      ),
+                    );
+                  },
                 ),
               ),
-              SoftIconButton(
-                icon: Icons.refresh_rounded,
-                tooltip: 'Refresh',
-                onPressed: _refresh,
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: _refresh,
-            child: FutureBuilder<List<PurchaseOrder>>(
-              future: _orders,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting &&
-                    !snapshot.hasData) {
-                  return _scrollable(
-                    const LoadingView(label: 'Loading pending orders…'),
-                  );
-                }
-                if (snapshot.hasError) {
-                  return _scrollable(
-                    ErrorView(
-                      message: _errorText(snapshot.error),
-                      onRetry: _refresh,
-                    ),
-                  );
-                }
-                final orders = snapshot.data ?? const <PurchaseOrder>[];
-                return _scrollable(
-                  _content(context, orders, horizontal, mobile),
-                );
-              },
             ),
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 
@@ -169,25 +150,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// Greets the user with a summary of both pending and released orders.
   Widget _welcomeBanner(int pending) {
-    return FutureBuilder<int>(
-      future: _releasedCount,
-      builder: (context, snapshot) {
-        final released = snapshot.data;
-        final pendingMessage = pending > 0
-            ? '$pending pending ${pending == 1 ? 'order needs' : 'orders need'} your review'
-            : 'Nothing is pending your review';
-        final releasedMessage = released != null
-            ? released > 0
-                  ? '$released released ${released == 1 ? 'order is' : 'orders are'} waiting for invoice'
-                  : 'No released orders waiting for invoice'
-            : snapshot.hasError
-            ? 'Released orders unavailable'
-            : 'Checking released orders…';
-        return WelcomeBanner(
-          name: widget.auth.user?.displayName ?? '',
-          pendingMessage: pendingMessage,
-          releasedMessage: releasedMessage,
-          hasNotification: pending > 0 || (released ?? 0) > 0,
+    final store = widget.store;
+    final released = store.releasedCount;
+    final pendingMessage = pending > 0
+        ? '$pending pending ${pending == 1 ? 'order needs' : 'orders need'} your review'
+        : 'Nothing is pending your review';
+    final releasedMessage = released != null
+        ? released > 0
+              ? '$released released ${released == 1 ? 'order is' : 'orders are'} waiting for invoice'
+              : 'No released orders waiting for invoice'
+        : store.releasedCountError != null
+        ? 'Released orders unavailable'
+        : 'Checking released orders…';
+    return WelcomeBanner(
+      name: widget.auth.user?.displayName ?? '',
+      pendingMessage: pendingMessage,
+      releasedMessage: releasedMessage,
+      hasNotification: pending > 0 || (released ?? 0) > 0,
+    );
+  }
+
+  Widget _releasedCountTile() {
+    return Builder(
+      builder: (context) {
+        final store = widget.store;
+        final count = store.releasedCount;
+        final value = count != null
+            ? '$count'
+            : store.releasedCountError != null
+            ? '—'
+            : '…';
+        return KiteStat(
+          label: 'Released orders',
+          value: value,
+          delta: count != null && count > 0 ? 'Waiting for invoice' : null,
+          deltaTone: count != null && count > 0
+              ? KiteTone.success
+              : KiteTone.neutral,
+          icon: Icons.verified_rounded,
+          tone: KiteTone.success,
+          onTap: widget.onOpenReleasedOrders,
         );
       },
     );
@@ -244,30 +246,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     tone: KiteTone.warning,
                     onTap: widget.onOpenPendingOrders,
                   ),
-                  FutureBuilder<int>(
-                    future: _releasedCount,
-                    builder: (context, snapshot) {
-                      final count = snapshot.data;
-                      final value = snapshot.hasData
-                          ? '$count'
-                          : snapshot.connectionState == ConnectionState.waiting
-                          ? '…'
-                          : '—';
-                      return KiteStat(
-                        label: 'Released orders',
-                        value: value,
-                        delta: count != null && count > 0
-                            ? 'Waiting for invoice'
-                            : null,
-                        deltaTone: count != null && count > 0
-                            ? KiteTone.success
-                            : KiteTone.neutral,
-                        icon: Icons.verified_rounded,
-                        tone: KiteTone.success,
-                        onTap: widget.onOpenReleasedOrders,
-                      );
-                    },
-                  ),
+                  _releasedCountTile(),
                   if (hasPending) ...[
                     KiteStat(
                       label: 'Pending value',
